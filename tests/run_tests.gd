@@ -168,6 +168,10 @@ func _run() -> void:
 	check(int(Session.data["heart_pieces"]) == 2, "island chest gave another heart piece")
 	# grapple at a wall merges into it
 	place(Vector2i(5, 13), Vector3.ZERO, Vector3(-1, 0, 0))
+	for e in get_nodes_in_group("enemy"):
+		if e.global_position.distance_to(g.player.global_position) < 14.0:
+			e.queue_free()
+	await frames(1)
 	g.player.energy = 100
 	g.player.use_item()
 	await secs(1.0)
