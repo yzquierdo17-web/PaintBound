@@ -115,6 +115,14 @@ class HudDraw extends Control:
 				draw_circle(c + Vector2(0, 4), 16, Color(0.4, 0.25, 0.65))
 				draw_circle(c + Vector2(-5, -1), 4, Color(1, 1, 1, 0.7))
 				draw_line(c + Vector2(4, -10), c + Vector2(10, -20), Color(1.0, 0.7, 0.3), 3.0)
+			"bottle":
+				var b: String = Session.data.get("bottle", "empty")
+				var liquid := Color(1.0, 0.3, 0.4) if b == "red" else (Color(0.35, 0.6, 1.0) if b == "blue" else Color(0, 0, 0, 0))
+				draw_rect(Rect2(c + Vector2(-11, -6), Vector2(22, 24)), Color(0.85, 0.95, 1.0, 0.35))
+				if liquid.a > 0.0:
+					draw_rect(Rect2(c + Vector2(-9, 2), Vector2(18, 14)), liquid)
+				draw_rect(Rect2(c + Vector2(-5, -16), Vector2(10, 10)), Color(0.85, 0.95, 1.0, 0.5))
+				draw_rect(Rect2(c + Vector2(-6, -20), Vector2(12, 5)), Color(0.6, 0.4, 0.25))
 			"grapple":
 				draw_line(c + Vector2(-16, 16), c + Vector2(8, -8), Color(0.6, 0.4, 0.2), 5.0)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(6, -6), c + Vector2(20, -20), c + Vector2(12, -4)]), Color(0.75, 0.5, 1.0))

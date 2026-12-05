@@ -47,6 +47,7 @@ func _process(delta: float) -> void:
 	else:
 		vel = -vel
 	rig["root"].position.y = 1.2 + sin(_t * 3.0) * 0.25
+	global_position.y = lerp(global_position.y, g.ground_y(global_position), 4.0 * delta)
 	rig["root"].rotation.y = atan2(vel.x, vel.z)
 	if to.length() < 0.8:
 		p.hurt(1, global_position)

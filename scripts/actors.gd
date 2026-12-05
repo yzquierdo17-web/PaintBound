@@ -34,6 +34,31 @@ const HOLLIS := {
 	"apron": Color(0.28, 0.4, 0.68), "beard": true, "scale": 1.05,
 }
 
+const JUNIPER := {
+	"name": "Juniper", "style": "witch", "hair": Color(0.35, 0.75, 0.55), "hair_dark": Color(0.2, 0.5, 0.38),
+	"iris": Color(0.75, 0.35, 0.9), "outfit": Color(0.35, 0.22, 0.5), "trim": Color(0.95, 0.85, 0.4),
+	"hat": Color(0.28, 0.18, 0.42),
+}
+const REEL := {
+	"name": "Old Reel", "style": "fisher", "hair": Color(0.85, 0.85, 0.88), "hair_dark": Color(0.65, 0.65, 0.7),
+	"iris": Color(0.3, 0.45, 0.6), "outfit": Color(0.98, 0.82, 0.25), "trim": Color(0.3, 0.35, 0.5),
+	"beard": true, "eye_size": 0.7,
+}
+const KIKI := {
+	"name": "Kiki", "style": "cat", "hair": Color(0.25, 0.22, 0.3), "hair_dark": Color(0.15, 0.12, 0.2),
+	"iris": Color(0.95, 0.75, 0.2), "outfit": Color(0.9, 0.45, 0.3), "trim": Color(0.98, 0.94, 0.85),
+	"scarf": Color(0.3, 0.55, 0.85),
+}
+const DASH := {
+	"name": "Dash", "style": "mail", "hair": Color(0.3, 0.2, 0.15), "hair_dark": Color(0.2, 0.12, 0.08),
+	"iris": Color(0.4, 0.3, 0.2), "outfit": Color(0.25, 0.4, 0.75), "trim": Color(0.95, 0.8, 0.3),
+}
+const VAUN := {
+	"name": "Vaun", "style": "spiky", "hair": Color(0.78, 0.78, 0.82), "hair_dark": Color(0.55, 0.55, 0.6),
+	"iris": Color(0.5, 0.5, 0.55), "outfit": Color(0.3, 0.3, 0.34), "trim": Color(0.85, 0.85, 0.88),
+	"scarf": Color(0.5, 0.5, 0.55),
+}
+
 const SKIN := Color(1.0, 0.86, 0.74)
 const PANTS := Color(0.22, 0.2, 0.3)
 const LEATHER := Color(0.4, 0.25, 0.14)
@@ -55,6 +80,20 @@ static func spec_for(id: String) -> Dictionary:
 			return SABLE
 		"hollis":
 			return HOLLIS
+		"juniper":
+			return JUNIPER
+		"reel":
+			return REEL
+		"kiki":
+			return KIKI
+		"dash":
+			return DASH
+		"vaun":
+			return VAUN
+		"mira_captive":
+			return MIRA
+	if id.begins_with("folk"):
+		return folk(id)
 	return ROOK
 
 
@@ -182,6 +221,16 @@ static func character(spec: Dictionary) -> Dictionary:
 			_hair_bun(head, hair, hd)
 		"farmer":
 			_hair_farmer(head, hair, hd)
+		"witch":
+			_hair_witch(head, hair, hd, spec.get("hat", Color(0.3, 0.2, 0.4)))
+		"fisher":
+			_hair_elder(head, hair, spec)
+			_hat_bucket(head)
+		"cat":
+			_hair_cat(head, hair, hd)
+		"mail":
+			_hair_kid(head, hair, hd)
+			_hat_cap(head, Color(0.25, 0.4, 0.75))
 	# sword (separate pivot near the right hand)
 	var pivot: Node3D = null
 	if spec.get("sword", false):
@@ -278,6 +327,67 @@ static func _hair_farmer(head: Node3D, hair: Color, hd: Color) -> void:
 	Models.part(head, Models.cyl(0.62, 0.62, 0.05, 16), straw, Vector3(0, 0.22, 0), Vector3(-0.1, 0, 0))
 	Models.part(head, Models.cyl(0.3, 0.36, 0.28, 14), straw, Vector3(0, 0.36, -0.02), Vector3(-0.1, 0, 0))
 	Models.part(head, Models.cyl(0.365, 0.365, 0.07, 14), m(Color(0.85, 0.25, 0.25)), Vector3(0, 0.27, -0.01), Vector3(-0.1, 0, 0))
+
+
+## A procedurally varied villager.
+static func folk(id: String) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	var styles := ["kid", "bun", "spiky", "twintail", "elder"]
+	var hairs := [Color(0.3, 0.2, 0.12), Color(0.95, 0.8, 0.4), Color(0.7, 0.25, 0.2), Color(0.2, 0.2, 0.25), Color(0.6, 0.6, 0.65), Color(0.5, 0.35, 0.6)]
+	var outfits := [Color(0.85, 0.4, 0.35), Color(0.35, 0.6, 0.4), Color(0.4, 0.45, 0.8), Color(0.9, 0.7, 0.3), Color(0.6, 0.35, 0.55), Color(0.3, 0.6, 0.7)]
+	var hair: Color = hairs[rng.randi() % hairs.size()]
+	var style: String = styles[rng.randi() % styles.size()]
+	var spec := {
+		"name": ["Pell", "Marigold", "Tomas", "Wren", "Bix", "Lorna"][rng.randi() % 6], "style": style,
+		"hair": hair, "hair_dark": hair.darkened(0.3), "iris": [Color(0.3, 0.5, 0.8), Color(0.4, 0.3, 0.2), Color(0.3, 0.6, 0.35)][rng.randi() % 3],
+		"outfit": outfits[rng.randi() % outfits.size()], "trim": Color(0.96, 0.93, 0.86),
+		"scale": rng.randf_range(0.9, 1.05),
+	}
+	if style == "elder":
+		spec["beard"] = rng.randf() < 0.5
+		spec["eye_size"] = 0.75
+	if rng.randf() < 0.4:
+		spec["scarf"] = outfits[rng.randi() % outfits.size()].lightened(0.2)
+	return spec
+
+
+static func _hair_witch(head: Node3D, hair: Color, hd: Color, hat: Color) -> void:
+	var hm := m(hair)
+	_dome(head, hair, hd)
+	for x in [-0.2, -0.07, 0.07, 0.2]:
+		Models.spike(head, Vector3(x, 0.24, 0.2), Vector3(x * 0.3, -1.0, 0.3), 0.075, 0.22, hm)
+	for side in [-1.0, 1.0]:
+		Models.part(head, Models.capsule(0.11, 0.7), hm, Vector3(side * 0.3, -0.3, -0.1), Vector3(0, 0, side * 0.1))
+	Models.part(head, Models.capsule(0.15, 0.75), hm, Vector3(0, -0.3, -0.24))
+	var hm2 := m(hat)
+	Models.part(head, Models.cyl(0.6, 0.6, 0.05, 16), hm2, Vector3(0, 0.24, 0), Vector3(-0.08, 0, 0))
+	Models.part(head, Models.cyl(0.32, 0.36, 0.1, 14), m(Color(0.95, 0.75, 0.3)), Vector3(0, 0.3, 0))
+	Models.spike(head, Vector3(0, 0.3, 0), Vector3(0.15, 1.0, -0.3), 0.34, 0.75, hm2)
+
+
+static func _hat_bucket(head: Node3D) -> void:
+	var c := m(Color(0.98, 0.82, 0.25))
+	Models.part(head, Models.cyl(0.48, 0.55, 0.08, 14), c, Vector3(0, 0.22, 0))
+	Models.part(head, Models.cyl(0.3, 0.34, 0.25, 14), c, Vector3(0, 0.35, 0))
+
+
+static func _hat_cap(head: Node3D, col: Color) -> void:
+	var c := m(col)
+	Models.part(head, Models.hemi(0.36), c, Vector3(0, 0.12, 0), Vector3(-0.15, 0, 0))
+	Models.part(head, Models.box(Vector3(0.42, 0.04, 0.25)), c, Vector3(0, 0.15, 0.32), Vector3(0.15, 0, 0))
+	Models.part(head, Models.box(Vector3(0.14, 0.1, 0.02)), m(Color(1.0, 0.8, 0.3), 0.3), Vector3(0, 0.3, 0.33))
+
+
+static func _hair_cat(head: Node3D, hair: Color, hd: Color) -> void:
+	var hm := m(hair)
+	_dome(head, hair, hd)
+	for x in [-0.18, -0.06, 0.06, 0.18]:
+		Models.spike(head, Vector3(x, 0.24, 0.2), Vector3(x * 0.4, -1.0, 0.3), 0.08, 0.2, hm)
+	Models.part(head, Models.sphere(0.36, 14, 7), hm, Vector3(0, -0.05, -0.08), Vector3.ZERO, Vector3(1.08, 0.9, 1.0))
+	for side in [-1.0, 1.0]:
+		Models.spike(head, Vector3(side * 0.2, 0.28, -0.02), Vector3(side * 0.35, 1, 0), 0.12, 0.26, hm)
+		Models.spike(head, Vector3(side * 0.2, 0.3, 0.02), Vector3(side * 0.35, 1, 0), 0.06, 0.16, m(Color(1.0, 0.7, 0.75)))
 
 
 static func _hair_bun(head: Node3D, hair: Color, hd: Color) -> void:

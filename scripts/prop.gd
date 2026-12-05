@@ -50,6 +50,30 @@ func _ready() -> void:
 		"windmill":
 			size = Vector3(4.0, 3.0, 4.0)
 			_windmill()
+		"hay":
+			size = Vector3(1.8, 3.0, 1.5)
+			_hay()
+		"stall":
+			size = Vector3(1.9, 3.0, 1.5)
+			_stall()
+		"bench":
+			size = Vector3(1.8, 3.0, 0.9)
+			_bench()
+		"well":
+			size = Vector3(1.9, 3.0, 1.9)
+			_well()
+		"statue":
+			size = Vector3(1.4, 3.0, 1.4)
+			_statue()
+		"seal":
+			size = Vector3(2.0, 3.0, 2.0)
+			_barrier()
+		"spire":
+			size = Vector3(3.6, 3.0, 3.6)
+			_spire()
+		"easel":
+			size = Vector3(1.8, 3.0, 1.8)
+			_easel()
 		"solid":
 			pass
 	if kind != "solid" or true:
@@ -217,6 +241,22 @@ func _rock() -> void:
 	Models.part(self, Models.sphere(0.5, 7, 3), Models.mat(Color(0.35, 0.6, 0.3)), Vector3(-0.1, 0.85, 0), Vector3.ZERO, Vector3(1.2, 0.25, 1.0))
 
 
+## Rolled into: trees shake and sometimes drop paint drops (or an apple heart).
+func bonk() -> void:
+	var tw := create_tween()
+	for i in 4:
+		tw.tween_property(self, "rotation:z", 0.06 * (1 if i % 2 == 0 else -1), 0.06)
+	tw.tween_property(self, "rotation:z", 0.0, 0.06)
+	var g := Game.inst
+	Fx.burst(g, global_position + Vector3(0, 2.0, 0), Color(0.4, 0.7, 0.35), 10, 2.0, 0.12)
+	var r := randf()
+	var at := global_position + Vector3(randf_range(-1, 1), 0, 1.3)
+	if r < 0.45:
+		Pickup.spawn(g, "coin5", at)
+	elif r < 0.7:
+		Pickup.spawn(g, "heart", at)
+
+
 func crumble() -> void:
 	var g := Game.inst
 	g.set_cell(cell, g.floor_char())
@@ -256,3 +296,109 @@ func _windmill() -> void:
 		blades.add_child(arm)
 		Models.part(arm, Models.box(Vector3(0.12, 2.2, 0.08)), Models.mat(Color(0.45, 0.3, 0.18)), Vector3(0, 1.15, 0.05))
 		Models.part(arm, Models.box(Vector3(0.55, 1.8, 0.04)), Models.mat(Color(0.98, 0.95, 0.88)), Vector3(0.32, 1.25, 0.08))
+
+
+
+func _hay() -> void:
+	var straw := Models.mat(Color(0.95, 0.8, 0.4))
+	Models.part(self, Models.cyl(0.7, 0.7, 1.4, 14), straw, Vector3(0, 0.7, 0), Vector3(0, 0, PI / 2))
+	for x in [-0.4, 0.4]:
+		Models.part(self, Models.cyl(0.72, 0.72, 0.06, 14), Models.mat(Color(0.75, 0.55, 0.25)), Vector3(x, 0.7, 0), Vector3(0, 0, PI / 2))
+	rotation.y = randf() * TAU
+
+
+func _stall() -> void:
+	var wood := Models.mat(Color(0.62, 0.42, 0.25))
+	Models.part(self, Models.box(Vector3(1.8, 0.85, 0.9)), wood, Vector3(0, 0.43, 0))
+	var goods := [Color(0.95, 0.3, 0.3), Color(1.0, 0.75, 0.2), Color(0.4, 0.8, 0.35), Color(0.6, 0.4, 0.9)]
+	for i in 6:
+		Models.part(self, Models.sphere(0.13), Models.mat(goods[i % goods.size()], 0.2), Vector3(-0.65 + i * 0.26, 0.98, 0.1))
+	for x in [-0.85, 0.85]:
+		Models.part(self, Models.cyl(0.05, 0.05, 2.2, 6), wood, Vector3(x, 1.1, 0.4))
+	var awn: Color = [Color(0.3, 0.55, 0.9), Color(0.9, 0.35, 0.4), Color(0.35, 0.7, 0.4)][randi() % 3]
+	for i in 4:
+		Models.part(self, Models.box(Vector3(0.48, 0.06, 1.1)), Models.mat(awn if i % 2 == 0 else Color(0.98, 0.95, 0.9)), Vector3(-0.72 + i * 0.48, 2.15, 0.15), Vector3(0.25, 0, 0))
+
+
+func _bench() -> void:
+	var wood := Models.mat(Color(0.6, 0.4, 0.24))
+	Models.part(self, Models.box(Vector3(1.7, 0.1, 0.55)), wood, Vector3(0, 0.45, 0))
+	Models.part(self, Models.box(Vector3(1.7, 0.4, 0.08)), wood, Vector3(0, 0.75, -0.26), Vector3(-0.15, 0, 0))
+	for x in [-0.7, 0.7]:
+		Models.part(self, Models.box(Vector3(0.1, 0.45, 0.5)), Models.mat(Color(0.3, 0.3, 0.35)), Vector3(x, 0.22, 0))
+
+
+func _well() -> void:
+	var stone := Models.mat(Color(0.65, 0.62, 0.68))
+	Models.part(self, Models.cyl(0.85, 0.9, 0.85, 14), stone, Vector3(0, 0.42, 0))
+	Models.part(self, Models.cyl(0.7, 0.7, 0.05, 14), Models.mat(Color(0.15, 0.3, 0.45)), Vector3(0, 0.82, 0))
+	var wood := Models.mat(Color(0.55, 0.36, 0.2))
+	for x in [-0.75, 0.75]:
+		Models.part(self, Models.box(Vector3(0.12, 1.6, 0.12)), wood, Vector3(x, 1.4, 0))
+	Models.part(self, Models.cyl(0.0, 1.1, 0.6, 4), Models.mat(Color(0.7, 0.3, 0.25)), Vector3(0, 2.4, 0), Vector3(0, PI / 4, 0))
+	Models.part(self, Models.cyl(0.08, 0.08, 1.5, 8), wood, Vector3(0, 1.9, 0), Vector3(0, 0, PI / 2))
+	Models.part(self, Models.cyl(0.18, 0.15, 0.25, 8), wood, Vector3(0.2, 1.4, 0))
+
+
+## Owl-ish hint statue: talk to it (A) for a tip about where to go next.
+func _statue() -> void:
+	add_to_group("interactable")
+	var stone := Models.mat(Color(0.7, 0.68, 0.75))
+	Models.part(self, Models.box(Vector3(0.9, 0.5, 0.9)), Models.mat(Color(0.5, 0.48, 0.55)), Vector3(0, 0.25, 0))
+	Models.part(self, Models.sphere(0.45, 12, 7), stone, Vector3(0, 0.95, 0), Vector3.ZERO, Vector3(0.9, 1.1, 0.8))
+	Models.part(self, Models.sphere(0.35, 12, 7), stone, Vector3(0, 1.55, 0))
+	for side in [-1.0, 1.0]:
+		Models.spike(self, Vector3(side * 0.18, 1.8, 0), Vector3(side * 0.3, 1, 0), 0.08, 0.22, stone)
+		Models.part(self, Models.sphere(0.1, 8, 5), Models.mat(Color(0.6, 0.85, 1.0), 1.5, false), Vector3(side * 0.13, 1.6, 0.27))
+	Models.spike(self, Vector3(0, 1.48, 0.3), Vector3(0, -0.4, 1), 0.06, 0.12, Models.mat(Color(1.0, 0.78, 0.25)))
+
+
+func interact() -> void:
+	if kind == "statue":
+		Story.hint(Game.inst)
+
+
+func take_hit(_dmg: int, _dir: Vector3) -> void:
+	if kind == "easel" and Game.inst.boss is VaunBoss:
+		Game.inst.boss.easel_hit(self)
+
+
+## The Gray Spire, looming over the eastern hill once Vaun has the stones.
+func _spire() -> void:
+	var gray := Models.mat(Color(0.42, 0.42, 0.48))
+	Models.part(self, Models.cyl(1.4, 1.8, 6.0, 8), gray, Vector3(0, 3.0, 0))
+	Models.part(self, Models.cyl(1.0, 1.4, 4.0, 8), Models.mat(Color(0.5, 0.5, 0.56)), Vector3(0, 8.0, 0))
+	Models.part(self, Models.cyl(0.0, 1.3, 3.0, 8), Models.mat(Color(0.3, 0.3, 0.36)), Vector3(0, 11.5, 0))
+	for i in 6:
+		var a := i * TAU / 6.0
+		Models.spike(self, Vector3(cos(a) * 1.5, 6.0, sin(a) * 1.5), Vector3(cos(a), 0.8, sin(a)), 0.25, 1.4, gray)
+	Models.part(self, Models.sphere(0.4, 8, 4), Models.mat(Color(0.8, 0.5, 1.0), 3.0, false), Vector3(0, 13.2, 0))
+	Models.part(self, Models.box(Vector3(1.1, 1.8, 0.2)), Models.mat(Color(0.1, 0.08, 0.15)), Vector3(0, 0.9, 1.7))
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.8, 0.5, 1.0)
+	l.light_energy = 2.0
+	l.omni_range = 10.0
+	l.position = Vector3(0, 6.0, 2.0)
+	add_child(l)
+
+
+## Vaun's easel: a framed gray canvas he can hide inside.
+var canvas: MeshInstance3D
+var eyes: Node3D
+
+
+func _easel() -> void:
+	add_to_group("easel")
+	add_to_group("hittable")
+	var wood := Models.mat(Color(0.35, 0.33, 0.38))
+	for x in [-0.55, 0.55]:
+		Models.part(self, Models.box(Vector3(0.1, 2.4, 0.1)), wood, Vector3(x, 1.2, -0.1), Vector3(-0.12, 0, x * 0.2))
+	Models.part(self, Models.box(Vector3(0.1, 2.2, 0.1)), wood, Vector3(0, 1.1, -0.55), Vector3(0.35, 0, 0))
+	Models.part(self, Models.box(Vector3(1.6, 0.12, 1.75)), wood, Vector3(0, 0.0, 0), Vector3.ZERO, Vector3(1, 1, 0.1))
+	Models.part(self, Models.box(Vector3(1.6, 1.9, 0.1)), Models.mat(Color(0.75, 0.6, 0.3)), Vector3(0, 1.45, 0.0))
+	canvas = Models.part(self, Models.box(Vector3(1.4, 1.7, 0.06)), Models.mat(Color(0.78, 0.78, 0.8)), Vector3(0, 1.45, 0.05))
+	eyes = Node3D.new()
+	add_child(eyes)
+	for side in [-1.0, 1.0]:
+		Models.part(eyes, Models.box(Vector3(0.18, 0.08, 0.02)), Models.mat(Color(0.9, 0.2, 0.9), 3.0, false), Vector3(side * 0.18, 1.75, 0.1), Vector3(0, 0, side * 0.3))
+	eyes.visible = false

@@ -46,6 +46,7 @@ static func default_settings() -> Dictionary:
 		"swap_ab": false,
 		"quality": "high",
 		"show_fps": false,
+		"camera": "3d",
 	}
 
 
@@ -121,6 +122,14 @@ static func keys_for(level: String) -> int:
 
 static func add_key(level: String, n: int) -> void:
 	data["keys"][level] = keys_for(level) + n
+
+
+static func arrow_cap() -> int:
+	return 99 if flag("quiver") else 50
+
+
+static func bomb_cap() -> int:
+	return 40 if flag("bombbag") else 20
 
 
 static func has_item(item: String) -> bool:

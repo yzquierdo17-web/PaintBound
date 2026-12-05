@@ -9,6 +9,7 @@ var hit_radius := 0.45
 
 func _ready() -> void:
 	add_to_group("hittable")
+	add_to_group("pot")
 	collision_layer = 1
 	collision_mask = 0
 	var cs := CollisionShape3D.new()

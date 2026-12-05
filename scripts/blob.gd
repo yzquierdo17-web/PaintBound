@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 	velocity = dir * speed + knock
 	knock = knock.move_toward(Vector3.ZERO, 30.0 * delta)
 	move_and_slide()
-	position.y = 0.0
+	position.y = g.ground_y(global_position)
 	if dir.length() > 0.1:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 8.0 * delta)
 	var sq := sin(_t * 9.0) * 0.12

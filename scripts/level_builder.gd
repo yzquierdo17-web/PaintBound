@@ -3,6 +3,9 @@ class_name LevelBuilder
 ## own torch lights on the Mobile renderer) plus wall collision.
 
 const CHUNK := 8
+## Vertical offset applied by _quad (so per-cell geometry can be built at its terrain level).
+static var _yoff := 0.0
+static var _edges: Array = []   # cliff colliders: [center, size]
 
 
 static func build(g: Game) -> void:
@@ -12,6 +15,7 @@ static func build(g: Game) -> void:
 	var water_st := SurfaceTool.new()
 	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var has_water := false
+	_edges.clear()
 	for z in g.h:
 		for x in g.w:
 			var c := Vector2i(x, z)
@@ -22,6 +26,12 @@ static func build(g: Game) -> void:
 				chunks[ck] = st
 			var st: SurfaceTool = chunks[ck]
 			var ch := g.raw_at(c)
+			_yoff = g.level_of(c) * Game.LEVEL_H
+			if g.is_stair(c) and not Game.is_wallish(ch):
+				_stairs(g, st, c)
+				continue
+			if not Game.is_wallish(ch):
+				_cliffs(g, st, c)
 			if Game.is_wallish(ch):
 				if _near_open(g, c):
 					_wall(g, st, c)
@@ -49,6 +59,19 @@ static func build(g: Game) -> void:
 				has_water = true
 			else:
 				_floor(g, st, c, ch)
+	_yoff = 0.0
+	if not _edges.is_empty():
+		var eb := StaticBody3D.new()
+		eb.collision_layer = 1
+		eb.collision_mask = 0
+		g.add_child(eb)
+		for e in _edges:
+			var cs := CollisionShape3D.new()
+			var sh := BoxShape3D.new()
+			sh.size = e[1]
+			cs.shape = sh
+			cs.position = e[0]
+			eb.add_child(cs)
 	for ck in chunks:
 		var st: SurfaceTool = chunks[ck]
 		var mesh := st.commit()
@@ -74,6 +97,108 @@ static func build(g: Game) -> void:
 const WATER_DEPTH := 1.2
 
 
+## Cliff faces where this cell drops down to a lower neighbour, with an invisible
+## ledge collider (you can walk off a ledge, but not up it).
+static func _cliffs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
+	var lv := g.level_of(c)
+	if lv <= 0:
+		return
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		var n: Vector2i = c + d
+		if Game.is_wallish(g.raw_at(n)):
+			continue
+		var nl := g.level_of(n)
+		if g.is_stair(n):
+			var si := g.stair_info(n)
+			if n + si[0] == c or n - si[0] == c:
+				continue
+			nl = si[1]
+		if nl >= lv:
+			continue
+		var drop := (lv - nl) * Game.LEVEL_H
+		var bottom := -drop
+		if g.is_pit(n):
+			bottom -= Game.PIT_DEPTH if g.raw_at(n) == "p" else WATER_DEPTH
+		var a: Vector3
+		var b: Vector3
+		if d == Vector2i(0, 1):
+			a = Vector3(x0, 0, z0 + Game.S); b = Vector3(x0 + Game.S, 0, z0 + Game.S)
+		elif d == Vector2i(0, -1):
+			a = Vector3(x0 + Game.S, 0, z0); b = Vector3(x0, 0, z0)
+		elif d == Vector2i(1, 0):
+			a = Vector3(x0 + Game.S, 0, z0 + Game.S); b = Vector3(x0 + Game.S, 0, z0)
+		else:
+			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z0 + Game.S)
+		var nv := Vector3(d.x, 0, d.y)
+		var rock := Color(0.56, 0.46, 0.37) if g.theme == "field" else Color(0.36, 0.33, 0.42)
+		rock = rock.lightened((_hash(c + d) - 0.5) * 0.1)
+		var y := bottom
+		var band := 0
+		while y < -0.18:
+			var y2 := minf(y + 0.55, -0.18)
+			_quad(st, a + Vector3(0, y, 0), b + Vector3(0, y, 0), b + Vector3(0, y2, 0), a + Vector3(0, y2, 0), nv, rock.darkened(0.08 * (band % 2)))
+			y = y2
+			band += 1
+		var lip := Color(0.34, 0.6, 0.3) if g.theme == "field" else rock.lightened(0.15)
+		_quad(st, a + Vector3(0, -0.18, 0), b + Vector3(0, -0.18, 0), b, a, nv, lip)
+		# ledge collider on the low side
+		var mid := (a + b) * 0.5 + Vector3(0, _yoff, 0)
+		var top := _yoff - 0.2
+		var base := _yoff - drop - 1.0
+		var size := Vector3(Game.S, top - base, 0.3) if d.y != 0 else Vector3(0.3, top - base, Game.S)
+		_edges.append([Vector3(mid.x, (top + base) * 0.5, mid.z), size])
+
+
+## A flight of four steps rising toward the stair's "up" direction.
+static func _stairs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
+	var si := g.stair_info(c)
+	var d: Vector2i = si[0]
+	var lo: float = si[1] * Game.LEVEL_H
+	var hi: float = si[2] * Game.LEVEL_H
+	_yoff = 0.0
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	var center := Vector3(x0 + 1.0, 0, z0 + 1.0)
+	var up := Vector3(d.x, 0, d.y)
+	var side := Vector3(-d.y, 0, d.x)
+	var stone := Color(0.7, 0.66, 0.6) if g.theme == "field" else Color(0.48, 0.45, 0.52)
+	var steps := 4
+	for i in steps:
+		var y: float = lerp(lo, hi, float(i + 1) / steps)
+		var yb: float = lerp(lo, hi, float(i) / steps)
+		var f0 := -1.0 + 2.0 * i / steps
+		var f1 := -1.0 + 2.0 * (i + 1) / steps
+		var col := stone.lightened(0.04 * (i % 2))
+		var p0 := center + up * f0 - side
+		var p1 := center + up * f0 + side
+		var p2 := center + up * f1 + side
+		var p3 := center + up * f1 - side
+		_quad(st, p0 + Vector3(0, y, 0), p1 + Vector3(0, y, 0), p2 + Vector3(0, y, 0), p3 + Vector3(0, y, 0), Vector3.UP, col)
+		_quad(st, p0 + Vector3(0, yb, 0), p1 + Vector3(0, yb, 0), p1 + Vector3(0, y, 0), p0 + Vector3(0, y, 0), -up, col.darkened(0.25))
+		# side walls down to lower side neighbours
+		for sgn in [-1, 1]:
+			var sn: Vector2i = c + Vector2i(-d.y, d.x) * sgn
+			var sl: float = g.level_of(sn) * Game.LEVEL_H
+			if sl >= y - 0.01:
+				continue
+			var e0: Vector3 = center + up * f0 + side * sgn
+			var e1: Vector3 = center + up * f1 + side * sgn
+			_quad(st, e0 + Vector3(0, sl, 0), e1 + Vector3(0, sl, 0), e1 + Vector3(0, y, 0), e0 + Vector3(0, y, 0), side * sgn, stone.darkened(0.3))
+	# railings: block walking off the sides onto lower ground
+	for sgn in [-1, 1]:
+		var sn: Vector2i = c + Vector2i(-d.y, d.x) * sgn
+		var sl: float = g.level_of(sn) * Game.LEVEL_H
+		if sl >= hi - 0.01:
+			continue
+		var mid: Vector3 = center + side * sgn
+		var top := hi - 0.2
+		var base := sl - 1.0
+		var size := Vector3(0.3, top - base, Game.S) if d.y != 0 else Vector3(Game.S, top - base, 0.3)
+		_edges.append([Vector3(mid.x, (top + base) * 0.5, mid.z), size])
+
+
 static func _water_quad(st: SurfaceTool, c: Vector2i, y := -0.28) -> void:
 	var x0 := c.x * Game.S
 	var z0 := c.y * Game.S
@@ -93,6 +218,8 @@ static func palette(theme: String) -> Array:
 	match theme:
 		"crypt":
 			return [Color(0.27, 0.35, 0.37), Color(0.24, 0.31, 0.33), Color(0.18, 0.24, 0.26), Color(0.3, 0.42, 0.48), Color(0.17, 0.24, 0.3), Color(0.2, 0.28, 0.33)]
+		"spire":
+			return [Color(0.46, 0.45, 0.5), Color(0.41, 0.4, 0.46), Color(0.22, 0.21, 0.26), Color(0.4, 0.38, 0.48), Color(0.24, 0.22, 0.3), Color(0.3, 0.28, 0.36)]
 		"field":
 			return [Color(0.42, 0.68, 0.32), Color(0.39, 0.64, 0.3), Color(0.39, 0.64, 0.3), Color(0.58, 0.47, 0.36), Color(0.42, 0.33, 0.25), Color(0.38, 0.62, 0.3)]
 	return [Color(0.5, 0.46, 0.41), Color(0.44, 0.4, 0.37), Color(0.3, 0.28, 0.27), Color(0.42, 0.38, 0.47), Color(0.3, 0.27, 0.34), Color(0.3, 0.27, 0.36)]
@@ -133,6 +260,9 @@ static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
 		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), col)
 		return
 	var base: Color = (pal[0] if checker else pal[1]).lightened(v)
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		if Game.is_wallish(g.raw_at(c + d)):
+			base = base.darkened(0.1)
 	var i := 0.06
 	_quad(st, Vector3(x0, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0 + Game.S), Vector3(x0, -0.02, z0 + Game.S), Vector3.UP, pal[2])
 	_box_top(st, Vector3(x0 + i, 0.0, z0 + i), Vector3(x0 + Game.S - i, 0.0, z0 + Game.S - i), base)
@@ -161,7 +291,7 @@ static func _wall(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 	var base: Color = Color(0.45, 0.3, 0.18) if house else pal[4]
 	var top: Color = (Color(0.62, 0.24, 0.22) if house else pal[5]).lightened(v)
 	if house:
-		hgt = 2.1
+		hgt = 2.4
 	_quad(st, Vector3(x0, hgt, z0), Vector3(x1, hgt, z0), Vector3(x1, hgt, z1), Vector3(x0, hgt, z1), Vector3.UP, top)
 	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for d in dirs:
@@ -180,6 +310,7 @@ static func _wall(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z1)
 		var nb := g.raw_at(c + d)
 		var bot := -Game.PIT_DEPTH if nb == "p" else (-WATER_DEPTH if nb == "~" or nb == "%" else 0.0)
+		bot += min(0.0, (g.level_of(c + d) - g.level_of(c)) * Game.LEVEL_H)
 		var y1 := 0.28
 		_quad(st, a + Vector3(0, bot, 0), b + Vector3(0, bot, 0), b + Vector3(0, y1, 0), a + Vector3(0, y1, 0), n, base)
 		# stone courses: two bands with a thin dark line
@@ -231,6 +362,11 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 		var t := b
 		b = d
 		d = t
+	var yo := Vector3(0, _yoff, 0)
+	a += yo
+	b += yo
+	c += yo
+	d += yo
 	st.set_normal(n)
 	st.set_color(col)
 	st.add_vertex(a)

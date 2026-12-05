@@ -103,6 +103,8 @@ func _process(delta: float) -> void:
 			_dog(delta, to_p, d)
 	if vel.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(vel.x, vel.z), 1.0 - exp(-8.0 * delta))
+	if kind != "butterfly" and not (kind == "bird" and _fly >= 0.0):
+		global_position.y = g.ground_y(global_position)
 	_blink -= delta
 	if _blink < -0.12:
 		_blink = randf_range(2.0, 5.0)

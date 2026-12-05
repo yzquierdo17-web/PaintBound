@@ -30,6 +30,7 @@ func _process(delta: float) -> void:
 	if d < 10.0 and p.st != Player.St.DEAD:
 		global_position += to / max(d, 0.01) * 1.5 * delta
 	global_position += knock * delta
+	global_position.y = g.ground_y(global_position)
 	knock = knock.move_toward(Vector3.ZERO, 20.0 * delta)
 	model.position.y = 0.6 + sin(_t * 2.5) * 0.2
 	model.rotation.y = atan2(to.x, to.z)

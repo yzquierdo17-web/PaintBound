@@ -49,7 +49,7 @@ func foe_tick(delta: float) -> bool:
 		velocity = knock
 		knock = knock.move_toward(Vector3.ZERO, 30.0 * delta)
 		move_and_slide()
-		position.y = 0.0
+		position.y = g.ground_y(global_position)
 		model.rotation.z = sin(stunned * 30.0) * 0.1
 		return false
 	model.rotation.z = 0.0
@@ -62,7 +62,7 @@ func move_dir(dir: Vector3, speed: float, delta: float) -> void:
 	velocity = dir * speed + knock
 	knock = knock.move_toward(Vector3.ZERO, 30.0 * delta)
 	move_and_slide()
-	position.y = 0.0
+	position.y = g.ground_y(global_position)
 
 
 func to_player() -> Vector3:

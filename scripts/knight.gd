@@ -7,15 +7,26 @@ var rig: Dictionary
 var lunge := 0.0
 var lunge_cd := 2.0
 var facing := Vector3(0, 0, 1)
+var elite := false
+var turn := 1.8
 
 
 func _ready() -> void:
-	hp = 4
+	hp = 6 if elite else 4
+	turn = 2.6 if elite else 1.8
 	hit_radius = 0.6
 	setup_body(0.5, 1.6)
 	rig = Actors.knight()
 	model = rig["root"]
 	add_child(model)
+	if elite:
+		model.scale *= 1.15
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			var mat = mi.material_override
+			if mat is ShaderMaterial and mat.get_shader_parameter("albedo") is Color:
+				var c: Color = mat.get_shader_parameter("albedo")
+				var gray := c.v * 0.8
+				mi.material_override = Models.mat(Color(gray, gray, gray * 1.08), mat.get_shader_parameter("emission_strength"))
 
 
 func _physics_process(delta: float) -> void:
@@ -30,7 +41,7 @@ func _physics_process(delta: float) -> void:
 		var want := atan2(to.x, to.z)
 		var cur := atan2(facing.x, facing.z)
 		var diff := wrapf(want - cur, -PI, PI)
-		cur += clamp(diff, -1.8 * delta, 1.8 * delta)
+		cur += clamp(diff, -turn * delta, turn * delta)
 		facing = Vector3(sin(cur), 0, cos(cur))
 		dir = facing
 		lunge_cd -= delta

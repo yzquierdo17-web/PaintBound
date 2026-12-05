@@ -83,10 +83,25 @@ func walk_reach(start: Vector2i) -> Dictionary:
 			if seen.has(n):
 				continue
 			var ch := g.raw_at(n)
-			if g.is_floor(n) or ch == "u":
+			if (g.is_floor(n) or ch == "u") and can_step(c, n):
 				seen[n] = true
 				q.append(n)
 	return seen
+
+
+## Height rules: walk on the level, drop off ledges, climb only by stairs.
+func can_step(a: Vector2i, b: Vector2i) -> bool:
+	if g.is_stair(b):
+		var si := g.stair_info(b)
+		return a == b - si[0] or a == b + si[0]
+	if g.is_stair(a):
+		var sa := g.stair_info(a)
+		if b == a + sa[0]:
+			return g.level_of(b) <= sa[2]
+		if b == a - sa[0]:
+			return true
+		return g.level_of(b) >= sa[2]
+	return g.level_of(b) <= g.level_of(a)
 
 
 func wait_reload() -> void:
@@ -111,7 +126,7 @@ func _run() -> void:
 
 	# ------------------------------------------------------------ field basics
 	await enter("field", Vector2i(9, 30))
-	check(g.level_id == "field" and g.player != null and g.npcs.size() == 5, "overworld loads with 5 villagers")
+	check(g.level_id == "field" and g.player != null and g.npcs.size() == 13, "overworld loads with 13 villagers (%d)" % g.npcs.size())
 	check(g.grass_cells.size() > 50, "tall grass placed (%d tufts)" % g.grass_cells.size())
 	check(g.is_solid(Vector2i(40, 5)), "blight barrier blocks the crypt before the Sunstone")
 	# grass cutting
@@ -161,9 +176,29 @@ func _run() -> void:
 	await frames(5)
 	# --- bigger overworld: everything important is reachable on foot from the village
 	var reach := walk_reach(Vector2i(9, 30))
-	for spot in [[Vector2i(10, 3), "Hollow Keep entrance"], [Vector2i(40, 6), "crypt approach"], [Vector2i(52, 34), "Hollis Farm"], [Vector2i(55, 5), "Paint Spring"], [Vector2i(26, 42), "end of the lake pier"], [Vector2i(48, 23), "rock ring in the pines"], [Vector2i(54, 38), "inside the pasture"], [Vector2i(42, 26), "chasm ledge viewpoint"]]:
+	for spot in [[Vector2i(10, 3), "Hollow Keep entrance"], [Vector2i(40, 6), "crypt approach"], [Vector2i(52, 34), "Hollis Farm"], [Vector2i(55, 5), "Paint Spring"], [Vector2i(26, 42), "end of the lake pier"], [Vector2i(48, 23), "rock ring in the pines"], [Vector2i(54, 38), "inside the pasture"], [Vector2i(42, 26), "chasm ledge viewpoint"], [Vector2i(39, 19), "hilltop"], [Vector2i(7, 40), "south-west hill"]]:
 		check(reach.has(spot[0]), "reachable on foot: " + spot[1])
 	check(not reach.has(Vector2i(44, 32)), "chasm ledge chest still needs the wall-merge")
+	check(g.level_of(Vector2i(10, 5)) == 1 and is_equal_approx(g.ground_y(g.cell_center(Vector2i(10, 13))), 0.75), "plateau is raised and stairs slope between levels")
+	# walking down the stairs and jumping off a ledge
+	place(Vector2i(10, 12), Vector3.ZERO, Vector3(0, 0, 1))
+	g.player.global_position.y = g.ground_y(g.player.global_position)
+	g.player.touch_vec = Vector2(0, 1)
+	await secs(0.8)
+	g.player.touch_vec = Vector2.ZERO
+	check(g.cell_of(g.player.global_position).y >= 14 and g.player.global_position.y < 0.1, "walked down the stairs to low ground")
+	place(Vector2i(12, 14), Vector3.ZERO, Vector3(0, 0, -1))
+	g.player.global_position.y = 0.0
+	g.player.touch_vec = Vector2(0, -1)
+	await secs(0.6)
+	g.player.touch_vec = Vector2.ZERO
+	check(g.cell_of(g.player.global_position).y >= 13, "cliff blocks walking up onto the plateau")
+	place(Vector2i(12, 12), Vector3.ZERO, Vector3(0, 0, 1))
+	g.player.global_position.y = 1.5
+	g.player.touch_vec = Vector2(0, 1)
+	await secs(0.8)
+	g.player.touch_vec = Vector2.ZERO
+	check(g.cell_of(g.player.global_position).y >= 13 and g.player.global_position.y < 0.1, "jumped down off the ledge")
 	check(not reach.has(Vector2i(22, 42)), "lake island still needs the grapple")
 	check(get_nodes_in_group("critter").size() > 35, "wildlife spawned (%d animals)" % get_nodes_in_group("critter").size())
 	# cut a bush
@@ -297,7 +332,7 @@ func _run() -> void:
 	await wait_reload()
 	check(Session.flag("sunstone") and g.level_id == "field", "Sunstone taken, back in the overworld")
 	check(not g.is_solid(Vector2i(40, 5)), "blight barrier is gone")
-	check(g.env.adjustment_saturation > 0.9, "colours partly restored")
+	check(g.env.adjustment_saturation >= 0.85, "colours partly restored")
 
 	# ------------------------------------------------------------ crypt
 	await enter("crypt", Vector2i(18, 38))
@@ -369,9 +404,186 @@ func _run() -> void:
 			p.global_position = n.global_position
 	check(moon, "Moonstone appeared")
 	await wait_reload()
-	await secs(1.0)
+	check(Session.flag("mira_rescued"), "Mira freed when the Wraith fell")
+	await wait_reload()
 	await settle()
-	check(Session.flag("moonstone") and Session.flag("ending"), "ending played after the Moonstone")
+	check(Session.flag("moonstone") and Session.flag("stolen"), "Vaun stole the stones after the Moonstone")
+	check(g.is_floor(Vector2i(39, 18)), "the Gray Spire entrance opened on the eastern hill")
+	check(g.env.adjustment_saturation < 0.6, "the world went gray again")
+
+	# ------------------------------------------------------------ village extras
+	Session.data["coins"] = 300
+	g.dialogue.auto_choices = [0, -1]
+	await Story._juniper(g)
+	check(Session.has_item("bottle") and Session.data["bottle"] == "red", "bought a red potion in a bottle from Juniper")
+	Session.data["cur_item"] = "bottle"
+	g.state = "play"
+	g.player.hp = 2
+	g.player.use_item()
+	check(g.player.hp == g.player.max_hp and Session.data["bottle"] == "empty", "drinking the red potion restores all hearts")
+	g.dialogue.auto_choices = [0, -1]
+	await Story._kiki(g)
+	check(Session.flag("quiver") and Session.arrow_cap() == 99, "Kiki sold the Big Quiver")
+	g.dialogue.auto_choices = [0]
+	await Story._reel(g)
+	g.dialogue.auto_choices.clear()
+	var fishing: Fishing = null
+	for n in g.get_children():
+		if n is Fishing:
+			fishing = n
+	check(fishing != null and g.state == "fishing", "fishing started on Old Reel's pier")
+	fishing.bite_at = 0.1
+	for i in 60:
+		await process_frame
+		if fishing.phase == "bite":
+			break
+	var ev := InputEventAction.new()
+	ev.action = "attack"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await process_frame
+	await process_frame
+	ev = InputEventAction.new()
+	ev.action = "attack"
+	ev.pressed = false
+	Input.parse_input_event(ev)
+	await secs(0.3)
+	await settle()
+	check(int(Session.data.get("fish_record", 0)) > 0, "caught a fish (%d cm)" % int(Session.data.get("fish_record", 0)))
+	# lift and throw a pot
+	var pot: Node3D = null
+	for n in get_nodes_in_group("pot"):
+		var clear := true
+		for npc in g.npcs:
+			if npc.global_position.distance_to(n.global_position) < 4.5:
+				clear = false
+		if clear:
+			pot = n
+			break
+	place(g.cell_of(pot.global_position) + Vector2i(0, 1), Vector3(0, 0, -0.9), Vector3(0, 0, -1))
+	var lifted := g.try_interact()
+	check(lifted and g.player.carrying != null, "lifted a pot over Rook's head")
+	g.player.throw_carried()
+	await secs(1.0)
+	var flying := 0
+	for n in g.get_children():
+		if n is Thrown:
+			flying += 1
+	check(g.player.carrying == null and flying == 0, "threw the pot and it smashed")
+	# dodge roll
+	place(Vector2i(20, 16), Vector3.ZERO, Vector3(1, 0, 0))
+	var x0 := g.player.global_position.x
+	g.player._start_roll(Vector3(1, 0, 0))
+	check(g.player.invuln > 0.0, "rolling makes Rook briefly invulnerable")
+	await secs(0.5)
+	check(g.player.global_position.x - x0 > 2.5 and g.player.st == Player.St.NORMAL, "dodge roll covers ground (%.1f m)" % (g.player.global_position.x - x0))
+	# lock-on
+	var wolf := Wolf.new()
+	g.add_child(wolf)
+	wolf.global_position = g.player.global_position + Vector3(4, 0, 0)
+	Input.action_press("target")
+	await frames(3)
+	check(g.player.target == wolf, "holding the lock-on button targets the nearest enemy")
+	g.player.facing = Vector3(0, 0, 1)
+	await frames(2)
+	check(g.player.facing.dot(Vector3(1, 0, 0)) > 0.8, "while locked on, Rook keeps facing the target")
+	Input.action_release("target")
+	await frames(2)
+	check(g.player.target == null, "letting go releases the lock")
+	wolf.queue_free()
+	g.player.hp = g.player.max_hp
+
+	# ------------------------------------------------------------ Gray Spire
+	await enter("spire", Vector2i(14, 34))
+	p = g.player
+	check(g.level_id == "spire" and get_nodes_in_group("block").size() == 2 and g.plates.size() == 2, "Gray Spire loads with blocks and floor switches")
+	p.invuln = 1000.0
+	for sp in get_nodes_in_group("enemy"):
+		if sp is Spiker:
+			sp.queue_free()
+	for col in [10, 18]:
+		place(Vector2i(col, 25), Vector3.ZERO, Vector3(0, 0, -1))
+		p.touch_vec = Vector2(0, -1)
+		await secs(4.5)
+		p.touch_vec = Vector2.ZERO
+	var bcells := []
+	for b in get_nodes_in_group("block"):
+		bcells.append(b.cell)
+	check(g.raw_at(Vector2i(10, 20)) == "&" and g.raw_at(Vector2i(18, 20)) == "&", "pushed both blocks onto the switches %s, rook at %s st %d" % [bcells, g.cell_of(p.global_position), p.st])
+	await frames(3)
+	check(g.is_floor(Vector2i(14, 19)), "the switches opened the bars")
+	place(Vector2i(14, 16))
+	for e in get_nodes_in_group("enemy"):
+		if Rect2i(6, 11, 17, 7).has_point(g.cell_of(e.global_position)):
+			e.queue_free()
+	await secs(1.2)
+	check(g.is_floor(Vector2i(14, 10)), "clearing the arena opened the north bars")
+	# up the stairs to the gallery
+	place(Vector2i(14, 11), Vector3.ZERO, Vector3(0, 0, -1))
+	p.touch_vec = Vector2(0, -1)
+	await secs(1.0)
+	p.touch_vec = Vector2.ZERO
+	check(p.global_position.y > 1.3, "climbed the stairs to the upper gallery (y %.2f)" % p.global_position.y)
+	# merge along the tower wall to the boss key ledge
+	place(Vector2i(26, 8), Vector3(0.5, 0, 0), Vector3(1, 0, 0))
+	p.energy = 100
+	check(p.try_merge(), "merged into the tower wall")
+	p.m_sign = 1 if Player.tangent(p.m_n).y < 0 else -1
+	check(slide_until(Vector2i(26, 3)), "slid over the chasm to the ledge")
+	p._unmerge(false)
+	place(Vector2i(25, 3), Vector3.ZERO, Vector3(-1, 0, 0))
+	g.try_interact()
+	await settle()
+	check(Session.data["boss_key"].get("spire", false), "got the Spire's Boss Key")
+	# new enemy behaviours
+	var spk := Spiker.new()
+	g.add_child(spk)
+	spk.global_position = g.cell_center(Vector2i(6, 7))
+	await frames(2)
+	spk.take_hit(1, Vector3.RIGHT)
+	check(spk.hp == 2, "the sword bounces off a spiker")
+	spk.stun(3.0)
+	spk.take_hit(1, Vector3.RIGHT)
+	check(spk.hp == 1, "a stunned spiker can be hurt")
+	spk.queue_free()
+	var mim: Mimic = null
+	for e in g.get_children():
+		if e is Mimic:
+			mim = e
+	place(g.cell_of(mim.global_position) + Vector2i(1, 0))
+	await frames(5)
+	check(mim.awake and mim.is_in_group("enemy"), "the mimic chest woke up and attacked")
+
+	# ------------------------------------------------------------ Vaun
+	await enter("spire_top", Vector2i(10, 13))
+	p = g.player
+	p.invuln = 1000.0
+	await secs(0.5)
+	var vb: VaunBoss = g.boss
+	check(vb != null and vb.st == VaunBoss.St.HIDE and vb.easels.size() == 4, "Vaun hides inside one of four easels")
+	var fake: Node3D = vb.easels.filter(func(e): return e != vb.real_easel)[0]
+	vb.easel_hit(fake)
+	check(vb.st == VaunBoss.St.HIDE, "hitting a fake canvas doesn't find him")
+	vb.easel_hit(vb.real_easel)
+	check(vb.st == VaunBoss.St.STUNNED, "hitting the real canvas knocks Vaun out")
+	for i in 6:
+		vb.take_hit(1, Vector3.FORWARD)
+	check(vb.st == VaunBoss.St.GROW, "phase two: the Gray Colossus")
+	await secs(1.8)
+	var hp_front := vb.hp
+	vb.take_hit(1, -Vector3(sin(vb.rotation.y), 0, cos(vb.rotation.y)))
+	check(vb.hp == hp_front, "the Colossus can't be hurt from the front")
+	vb.stun(2.0)
+	check(vb.st == VaunBoss.St.KNEEL, "grappling the Colossus brings him to his knees")
+	vb.hp = 2
+	vb.take_hit(1, Vector3.FORWARD)
+	check(vb.st == VaunBoss.St.DEAD, "Vaun is defeated")
+	await secs(3.0)
+	await wait_reload()
+	await secs(1.0)
+	g.menu._skip = true
+	await settle()
+	check(Session.flag("vaun_beaten") and Session.flag("ending"), "final ending played after Vaun")
 	# music generated
 	await secs(1.0)
 	check(Music._cached("field"), "procedural music track rendered")

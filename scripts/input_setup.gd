@@ -3,6 +3,7 @@ class_name InputSetup
 ## and touch all drive the same actions.
 ##   A = sword / talk / open    B = merge (also RB)
 ##   X = use item               Y = switch item (also LB)    Start = pause
+##   LT = lock on (hold)        B while moving = dodge roll
 
 
 static func setup() -> void:
@@ -12,6 +13,7 @@ static func setup() -> void:
 	_action("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _btn(JOY_BUTTON_DPAD_DOWN)])
 	_action("item", [_key(KEY_L), _key(KEY_E), _btn(JOY_BUTTON_X)])
 	_action("cycle_item", [_key(KEY_Q), _key(KEY_TAB), _btn(JOY_BUTTON_Y), _btn(JOY_BUTTON_LEFT_SHOULDER)])
+	_action("target", [_key(KEY_F), _key(KEY_CTRL), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0), _btn(JOY_BUTTON_LEFT_STICK)])
 	_action("pause", [_key(KEY_ESCAPE), _key(KEY_P), _key(KEY_ENTER), _btn(JOY_BUTTON_START)])
 	apply_swap(false)
 

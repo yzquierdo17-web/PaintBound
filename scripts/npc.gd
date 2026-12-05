@@ -7,6 +7,11 @@ var rig: Dictionary
 var bubble: Node3D
 var _t := randf() * 5.0
 var _blink := 2.0
+var wander := false
+var home := Vector3.ZERO
+var target := Vector3.ZERO
+var _think := 0.0
+var chains: Node3D
 
 
 func _ready() -> void:
@@ -29,6 +34,22 @@ func _ready() -> void:
 	Models.part(bubble, Models.box(Vector3(0.05, 0.05, 0.12)), Models.mat(Color(0.2, 0.2, 0.3), 0.0, false), Vector3(0, 0, 0))
 	Models.part(bubble, Models.box(Vector3(0.05, 0.05, 0.12)), Models.mat(Color(0.2, 0.2, 0.3), 0.0, false), Vector3(0.1, 0, 0))
 	rig["root"].rotation.y = 0.0
+	wander = npc_id.begins_with("folk") or npc_id == "dash"
+	home = global_position
+	target = global_position
+	if npc_id == "mira_captive":
+		# bound in ink chains
+		chains = Node3D.new()
+		add_child(chains)
+		for i in 3:
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.38
+			ring.outer_radius = 0.46
+			ring.rings = 16
+			ring.ring_segments = 5
+			Models.part(chains, ring, Models.mat(Color(0.25, 0.15, 0.4), 0.8), Vector3(0, 0.5 + i * 0.35, 0), Vector3(0.2 * (i - 1), 0, 0))
+		rig["arm_r"].rotation.x = 0.5
+		rig["arm_l"].rotation.x = 0.5
 
 
 func _process(delta: float) -> void:
@@ -39,7 +60,27 @@ func _process(delta: float) -> void:
 	var to := g.player.global_position - global_position
 	to.y = 0
 	var near := to.length() < 4.0
-	if near:
+	if wander and to.length() > 3.0 and g.state == "play":
+		_think -= delta
+		if _think <= 0.0:
+			_think = randf_range(2.0, 5.0)
+			var a := randf() * TAU
+			target = home + Vector3(cos(a), 0, sin(a)) * randf_range(0.0, 5.0)
+		var mv := target - global_position
+		mv.y = 0
+		if mv.length() > 0.3:
+			var step := mv.normalized() * 1.3 * delta
+			var nc := g.cell_of(global_position + step + mv.normalized() * 0.5)
+			if g.is_floor(nc):
+				global_position += step
+				global_position.y = g.ground_y(global_position)
+				rig["root"].rotation.y = lerp_angle(rig["root"].rotation.y, atan2(mv.x, mv.z), 6.0 * delta)
+				var legs: Array = rig["legs"]
+				legs[0].rotation.x = sin(_t * 10.0) * 0.5
+				legs[1].rotation.x = -sin(_t * 10.0) * 0.5
+			else:
+				_think = 0.0
+	elif near:
 		rig["root"].rotation.y = lerp_angle(rig["root"].rotation.y, atan2(to.x, to.z), 6.0 * delta)
 	bubble.visible = to.length() < 2.6 and g.state == "play"
 	bubble.position.y = 2.4 + sin(_t * 4.0) * 0.06
@@ -51,3 +92,13 @@ func _process(delta: float) -> void:
 		_blink = randf_range(2.0, 4.5)
 	for e in rig["eyes"]:
 		e.scale.y = 0.15 if _blink < 0.0 else e.scale.x
+
+
+## Mira is freed from the ink chains.
+func release() -> void:
+	if chains:
+		Fx.burst(Game.inst, global_position + Vector3(0, 1.0, 0), Color(0.3, 0.2, 0.5), 20, 4.0)
+		chains.queue_free()
+		chains = null
+	rig["arm_r"].rotation.x = 0.0
+	rig["arm_l"].rotation.x = 0.0

@@ -13,6 +13,7 @@ var stick_pos := Vector2.ZERO
 var held := {}          # touch index -> action name
 var _enabled := false
 var scale_ui := 1.0
+var _lock_on := false
 
 
 class Pad extends Control:
@@ -76,6 +77,7 @@ func buttons() -> Array:
 		{"action": "attack", "label": "A", "pos": Vector2(s.x - 125 * k, s.y - 125 * k), "r": 70.0 * k, "color": Color(0.25, 0.7, 0.35)},
 		{"action": "merge", "label": "B", "pos": Vector2(s.x - 280 * k, s.y - 80 * k), "r": 56.0 * k, "color": Color(0.6, 0.35, 0.95)},
 		{"action": "pause", "label": "II", "pos": Vector2(s.x - 300, 52), "r": 30.0, "color": Color(0.3, 0.3, 0.35)},
+		{"action": "target", "label": "◎", "pos": Vector2(s.x - 70 * k, s.y - 290 * k), "r": 38.0 * k, "color": Color(0.85, 0.3, 0.3) if _lock_on else Color(0.45, 0.3, 0.3)},
 	]
 	if not Session.data.get("items", []).is_empty():
 		list.append({"action": "item", "label": "X", "pos": Vector2(s.x - 160 * k, s.y - 285 * k), "r": 50.0 * k, "color": Color(0.25, 0.45, 0.9)})
@@ -96,6 +98,11 @@ func _input(event: InputEvent) -> void:
 		if e.pressed:
 			for b in buttons():
 				if e.position.distance_to(b["pos"]) < b["r"] * 1.25:
+					if b["action"] == "target":
+						# lock-on is a toggle on touch screens
+						_lock_on = not _lock_on
+						_send("target", _lock_on)
+						return
 					held[e.index] = b["action"]
 					_send(b["action"], true)
 					return

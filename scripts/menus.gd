@@ -82,6 +82,12 @@ static func cell_color(ch: String) -> Color:
 			return Color(0.85, 0.55, 0.2)
 		"C":
 			return Color(0.8, 0.6, 0.3)
+		"&", "R", "D", "J", "A", "E", "F", "I", "P":
+			return Color(0.6, 0.5, 0.4)
+		"Z":
+			return Color(0.5, 0.5, 0.55)
+		"+":
+			return Color(0.75, 0.5, 1.0)
 		"X", "c":
 			return Color(0.5, 0.5, 0.55)
 		"O", "l", "Q":
@@ -369,6 +375,10 @@ func open_settings(back: Callable) -> void:
 		st["quality"] = "low" if st["quality"] == "high" else "high"
 		g.apply_settings()
 	_add(func(): return "Graphics: " + ("high (shadows, glow)" if st["quality"] == "high" else "low (faster)"), func(): qual.call(); _refresh(), qual, qual)
+	var camf := func():
+		st["camera"] = "classic" if st.get("camera", "3d") == "3d" else "3d"
+		g.apply_settings()
+	_add(func(): return "Camera: " + ("close 3D" if st.get("camera", "3d") == "3d" else "classic top-down"), func(): camf.call(); _refresh(), camf, camf)
 	_add(func(): return "Show FPS: " + ("on" if st["show_fps"] else "off"), func(): tog.call("show_fps"); _refresh(), func(): tog.call("show_fps"), func(): tog.call("show_fps"))
 	var done := func():
 		Session.save_settings()

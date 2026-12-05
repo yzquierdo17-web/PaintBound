@@ -6,12 +6,41 @@ wall-merge mechanic.
 
 All art, music and sound are generated in code, so the project has no asset files.
 
+## What's new in 0.4 (the "real Zelda" update)
+
+- **A properly 3D world:**
+  - Raised plateaus and hills with stone stairs, rocky cliffs, and ledges you can jump down from.
+  - Houses with pitched roofs, smoking chimneys and front doors.
+  - Taller dungeon walls and a closer camera (or the classic top-down one, chosen in Settings).
+  - Walls and trees fade out when they get between you and the camera.
+- **Zelda-style controls:**
+  - Hold **LT** to lock on to an enemy.
+  - Press **B while moving** to dodge-roll. Rolling into trees shakes loot out of them.
+  - Press **A at a pot** to lift it, and A again to throw it.
+  - Push-block puzzles, floor switches, and rooms that lock until every enemy is defeated.
+- **9 new enemies:** club brute, spiked roller, kamikaze ink bugs, teleporting Smudge Mages, water
+  spitters, ceiling spiders, mimic chests, grayfang wolves and elite gray knights.
+- **New story:** Vaun the Unpainter, Brushwick's lost apprentice, kidnaps Mira and steals both stones.
+- **A third dungeon:** the Gray Spire, with a block puzzle hall, a locked arena and an upper
+  gallery.
+- **A two-phase final boss:**
+  - Vaun hides inside one of four paintings.
+  - Then he becomes the **Gray Colossus**: hit his back or grapple him.
+- **New characters:**
+  - **Juniper** the witch sells potions and a bottle.
+  - **Old Reel** runs a fishing minigame.
+  - **Kiki** the cat merchant sells a Big Quiver, a Big Bomb Bag and the Hero's Charm.
+  - **Dash** the mail carrier, plus villagers who wander around.
+- **New objects:** crates, barrels, hay bales, market stalls, benches, a well, and hint statues
+  that tell you where to go next.
+
 ## Story
 
 The Gray Blight is draining the colour from Canvasia. Rook, an apprentice painter with the rare
 *Painted Step*, can merge into walls as a living painting. Rook and Pip, a paint sprite, must
 recover the **Sunstone** from the Hollow Keep and the **Moonstone** from the Tidewater Crypt to
-repaint the world.
+repaint the world. Behind the Blight is **Vaun the Unpainter**. He kidnaps Mira, steals both
+stones, and raises the **Gray Spire**, where the final battle waits.
 
 ## Controls
 
@@ -22,6 +51,9 @@ repaint the world.
 | Merge into a wall / step out | B or RB | B | K / Shift |
 | Use item | X | X | L / E |
 | Switch item | Y or LB | Y | Q / Tab |
+| Lock on (hold) | LT | ◎ (toggle) | F / Ctrl |
+| Dodge roll | B while moving | B while moving | K / Shift while moving |
+| Lift / throw a pot | A at a pot, then A | A | J |
 | Pause menu | Start | II | Esc / P / Enter |
 
 Settings can swap A and B. Touch controls hide while a controller is in use.
@@ -87,7 +119,14 @@ Settings can swap A and B. Touch controls hide while a controller is in use.
    - Grapple to the key island.
    - Unlock the north hall and get the Boss Key.
    - Fight the Ink Wraith: shoot it when it comes out of the wall, then use your sword.
-5. **Heart pieces:**
+5. **Back in the village:** Vaun steals both stones. Climb the **Gray Spire** on the eastern hill:
+   - Push both blocks onto the switches.
+   - Clear the arena.
+   - Merge along the tower wall to reach the Boss Key.
+   - Fight Vaun at the summit:
+     - Hit the canvas with glowing eyes.
+     - When he becomes the Colossus, strike his back or grapple him.
+6. **Heart pieces:**
    - The bombable cave north of the bridge.
    - The river island (grapple there).
    - Brushwick's shop.
@@ -104,7 +143,7 @@ APK and uploads it as the **Paintbound-apk** artifact.
 
 ## Tests
 
-`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 59 checks:
+`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 99 checks:
 - merging, sliding over pits and wrapping round corners
 - the shop, bombs and secrets
 - the grapple brush (to posts and into walls)
@@ -114,7 +153,12 @@ APK and uploads it as the **Paintbound-apk** artifact.
 - saving and warps
 - that every key spot in the overworld can be reached on foot
 - the farm quest, the spring, bushes, rocks and the animals
-- both bosses, the ending and the music
+- 3D terrain: stairs, cliffs and ledges
+- lock-on, rolling, lifting and throwing, push blocks, switches and locked arenas
+- the new enemies
+- potions, fishing and Kiki's shop
+- the Gray Spire, Vaun's kidnapping of Mira and theft of the stones, and both boss phases
+- every boss, the ending and the music
 
 ## Layout
 
@@ -123,8 +167,9 @@ APK and uploads it as the **Paintbound-apk** artifact.
 | Core | `main.gd` (Game), `session.gd` (saves and settings), `story.gd`, `level_data.gd`, `level_builder.gd` |
 | Hero | `player.gd`: movement, sword and spin, items, grapple, wall-merge |
 | Characters | `actors.gd`: the anime character builder, NPCs, enemy models; `npc.gd`; `pip.gd` |
-| Enemies | `blob.gd`, `sentry.gd`, `archer.gd`, `knight.gd`, `ghost.gd`, `bat.gd`, `warden.gd`, `wraith.gd`; `foe.gd` is the shared base |
+| Enemies | `brute.gd`, `spiker.gd`, `inkbug.gd`, `mage.gd`, `spitter.gd`, `dangler.gd`, `mimic.gd`, `wolf.gd`, `vaun_boss.gd` (models in `monsters.gd`), `blob.gd`, `sentry.gd`, `archer.gd`, `knight.gd`, `ghost.gd`, `bat.gd`, `warden.gd`, `wraith.gd`; `foe.gd` is the shared base |
 | Wildlife | `animal.gd` (behaviours), `critters.gd` (models), `fish_jump.gd` |
+| Puzzles and minigames | `block.gd`, `plate.gd`, `thrown.gd`, `fishing.gd`, `breakable.gd` |
 | World | `bush.gd`, `prop.gd`, `chest.gd`, `door.gd`, `bars.gd`, `eye_switch.gd`, `cracked_wall.gd`, `pickup.gd`, `arrow.gd`, `bomb.gd`, `bolt.gd` |
 | UI | `hud.gd`, `dialogue.gd` (live 3D portraits), `menus.gd`, `touch_controls.gd`, `input_setup.gd` |
 | Audio | `music.gd`, `sfx.gd` |

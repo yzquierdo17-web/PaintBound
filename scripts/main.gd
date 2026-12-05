@@ -5,9 +5,12 @@ extends Node3D
 ## warps, chests, switches, day/night and saving.
 
 const S := 2.0          # cell size in metres
-const WALL_H := 1.3
 const PIT_DEPTH := 4.0
-const CAM_OFFSET := Vector3(0, 9.0, 8.0)
+const LEVEL_H := 1.5     # height of one terrain level
+const CAM_CLASSIC := Vector3(0, 9.0, 8.0)
+const CAM_3D := Vector3(0, 7.0, 8.6)
+static var CAM_OFFSET := CAM_3D
+static var WALL_H := 1.3
 const DAY_LENGTH := 300.0
 
 static var inst: Game
@@ -17,6 +20,7 @@ var L: Dictionary
 var meta: Dictionary
 var theme := "keep"
 var grid: Array[String] = []
+var hmap: Array[String] = []
 var w := 0
 var h := 0
 var player: Player
@@ -67,6 +71,9 @@ func _ready() -> void:
 	grid.assign(L["map"])
 	h = grid.size()
 	w = grid[0].length()
+	if L.has("heights"):
+		hmap.assign(L["heights"])
+	WALL_H = 2.0 if theme == "field" else 1.9
 	sfx = Sfx.new()
 	add_child(sfx)
 	music = Music.new()
@@ -78,6 +85,7 @@ func _ready() -> void:
 	_load_explored()
 	cam = Camera3D.new()
 	cam.fov = 44.0
+	CAM_OFFSET = CAM_CLASSIC if Session.settings.get("camera", "3d") == "classic" else CAM_3D
 	cam.rotation = Vector3(-atan2(CAM_OFFSET.y, CAM_OFFSET.z), 0, 0)
 	add_child(cam)
 	cam.global_position = player.global_position + CAM_OFFSET
@@ -115,8 +123,8 @@ func raw_at(c: Vector2i) -> String:
 	return grid[c.y][c.x]
 
 
-const SOLID := "#HLBTcX=OxQwlCtfuYrM"
-const WALKABLE := ".,:_\";*S"
+const SOLID := "#HLBTcX=OxQwlCtfuYrM&RDJAEFIZP"
+const WALKABLE := ".,:_\";*S+"
 
 
 func is_solid(c: Vector2i) -> bool:
@@ -153,7 +161,64 @@ func cell_of(p: Vector3) -> Vector2i:
 
 
 func cell_center(c: Vector2i) -> Vector3:
-	return Vector3(c.x * S + S * 0.5, 0.0, c.y * S + S * 0.5)
+	return Vector3(c.x * S + S * 0.5, level_y(c), c.y * S + S * 0.5)
+
+
+const STAIR_DIRS := {"^": Vector2i(0, -1), "v": Vector2i(0, 1), "<": Vector2i(-1, 0), ">": Vector2i(1, 0)}
+
+
+func _hch(c: Vector2i) -> String:
+	if hmap.is_empty() or c.x < 0 or c.y < 0 or c.y >= h or c.x >= w:
+		return "0"
+	return hmap[c.y][c.x]
+
+
+func is_stair(c: Vector2i) -> bool:
+	return STAIR_DIRS.has(_hch(c))
+
+
+## [up direction, low level, high level] for a stair cell.
+func stair_info(c: Vector2i) -> Array:
+	var d: Vector2i = STAIR_DIRS[_hch(c)]
+	return [d, level_of(c - d), level_of(c + d)]
+
+
+## Terrain level of a cell (stairs report their low end).
+func level_of(c: Vector2i) -> int:
+	var ch := _hch(c)
+	if STAIR_DIRS.has(ch):
+		var d: Vector2i = STAIR_DIRS[ch]
+		var b := _hch(c - d)
+		return int(b) if b.is_valid_int() else 0
+	return int(ch) if ch.is_valid_int() else 0
+
+
+func level_y(c: Vector2i) -> float:
+	if is_stair(c):
+		var si := stair_info(c)
+		return (si[1] + si[2]) * 0.5 * LEVEL_H
+	return level_of(c) * LEVEL_H
+
+
+## Height of the ground under a world position (smooth on stairs).
+func ground_y(p: Vector3) -> float:
+	var c := cell_of(p)
+	if not is_stair(c):
+		return level_of(c) * LEVEL_H
+	var si := stair_info(c)
+	var d: Vector2i = si[0]
+	var fx := p.x / S - c.x
+	var fz := p.z / S - c.y
+	var t := 0.0
+	if d.x > 0:
+		t = fx
+	elif d.x < 0:
+		t = 1.0 - fx
+	elif d.y > 0:
+		t = fz
+	else:
+		t = 1.0 - fz
+	return lerp(float(si[1]), float(si[2]), clamp(t, 0.0, 1.0)) * LEVEL_H
 
 
 func set_cell(c: Vector2i, ch: String) -> void:
@@ -186,11 +251,15 @@ func _environment() -> void:
 	env.glow_bloom = 0.05
 	env.adjustment_enabled = true
 	# the Gray Blight drains colour until the stones are recovered
-	env.adjustment_saturation = 1.15 if Session.flag("moonstone") else (0.95 if Session.flag("sunstone") else 0.72)
+	env.adjustment_saturation = 1.15 if Session.flag("vaun_beaten") else (0.55 if Session.flag("stolen") else (1.0 if Session.flag("moonstone") else (0.9 if Session.flag("sunstone") else 0.72)))
 	match theme:
 		"field":
 			env.background_color = Color(0.45, 0.62, 0.85)
 			env.ambient_light_color = Color(0.5, 0.55, 0.78)
+			env.ambient_light_energy = 0.5
+		"spire":
+			env.background_color = Color(0.08, 0.08, 0.1)
+			env.ambient_light_color = Color(0.55, 0.52, 0.65)
 			env.ambient_light_energy = 0.5
 		"crypt":
 			env.background_color = Color(0.02, 0.05, 0.07)
@@ -215,19 +284,19 @@ func _environment() -> void:
 ## Pulls things out of the map, leaving terrain only. Returns [[char, cell], ...].
 func _normalize_grid() -> Array:
 	var spawns := []
-	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM"
+	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM&+RDJAEFIZP"
 	for z in h:
 		for x in w:
 			var c := Vector2i(x, z)
 			var ch := raw_at(c)
 			if terrain.contains(ch):
-				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M"]:
+				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M", "&", "+", "R", "D", "J", "A", "E", "F", "I", "Z", "P"]:
 					spawns.append([ch, c])
 				continue
 			spawns.append([ch, c])
 			if ch == "t":
 				set_cell(c, "#")
-			elif ch == "4":
+			elif ch == "4" or ch == "q":
 				set_cell(c, "~")
 			elif ch == "C":
 				set_cell(c, "C")
@@ -242,6 +311,8 @@ func _normalize_grid() -> Array:
 		if ch in ["L", "B", "c", "="] and Session.marked(level_id, c):
 			set_cell(c, floor_char() if ch != "L" and ch != "B" else ".")
 		if ch == "X" and Session.flag("sunstone"):
+			set_cell(c, ":")
+		if ch == "Z" and Session.flag("stolen") and not Session.flag("vaun_beaten"):
 			set_cell(c, ":")
 	return spawns
 
@@ -302,8 +373,13 @@ func _spawn(spawns: Array) -> void:
 			"t":
 				_torch(c)
 			"N":
+				var nid: String = meta.get(c, "")
+				if nid == "mira" and Session.flag("sunstone") and not Session.flag("mira_rescued"):
+					continue
+				if nid == "mira_captive" and Session.flag("mira_rescued"):
+					continue
 				var n := Npc.new()
-				n.npc_id = meta.get(c, "")
+				n.npc_id = nid
 				_add(n, pos)
 				npcs.append(n)
 			"C":
@@ -365,6 +441,62 @@ func _spawn(spawns: Array) -> void:
 					_add(Prop.make("solid", c), pos)
 			"f":
 				_add(Prop.make("fence", c), pos)
+			"R", "D":
+				var br := Breakable.new()
+				br.cell = c
+				br.kind = "crate" if ch == "R" else "barrel"
+				_add(br, pos)
+			"J":
+				_add(Prop.make("hay", c), pos)
+			"A":
+				_add(Prop.make("stall", c), pos)
+			"E":
+				_add(Prop.make("bench", c), pos)
+			"F":
+				_add(Prop.make("well", c), pos)
+			"I":
+				_add(Prop.make("statue", c), pos)
+			"P":
+				_add(Prop.make("easel", c), pos).look_at(cell_center(Vector2i(10, 7)), Vector3.UP, true)
+			"Z":
+				if raw_at(c) == "Z":
+					_add(Prop.make("seal", c), pos)
+				if Session.flag("stolen") and not Session.flag("vaun_beaten"):
+					_add(Prop.make("spire", c), cell_center(c + Vector2i(0, -2)))
+			"U":
+				_add(Brute.new(), pos)
+			"z":
+				_add(Spiker.new(), pos)
+			"j":
+				_add(Inkbug.new(), pos)
+			"m":
+				_add(Mage.new(), pos)
+			"q":
+				_add(Spitter.new(), pos)
+			"d":
+				_add(Dangler.new(), pos)
+			"?":
+				_add(Mimic.new(), pos)
+			"G":
+				var kn := Knight.new()
+				kn.elite = true
+				_add(kn, pos)
+			"y":
+				_add(Wolf.new(), pos)
+			"V":
+				if not Session.flag("vaun_beaten"):
+					boss = _add(VaunBoss.new(), pos)
+			"&":
+				var bl := Block.new()
+				bl.cell = c
+				bl.under = floor_char()
+				_add(bl, pos)
+			"+":
+				var pl := Plate.new()
+				pl.cell = c
+				pl.switch_id = meta.get(c, "")
+				_add(pl, pos)
+				plates.append(pl)
 			"Y":
 				_add(Prop.make("pine", c), pos)
 			"r":
@@ -401,6 +533,7 @@ func _spawn(spawns: Array) -> void:
 					rc.set_meta("cell", c)
 			"9":
 				_animal("deer", pos)
+	_build_roofs()
 	_build_grass()
 	_build_flowers()
 	_build_water_life()
@@ -465,6 +598,85 @@ func _build_grass() -> void:
 const FOLIAGE := preload("res://shaders/foliage.gdshader")
 
 
+## Pitched roofs (with a chimney puffing smoke) over every block of house walls.
+func _build_roofs() -> void:
+	var seen := {}
+	var palette := [Color(0.72, 0.28, 0.24), Color(0.3, 0.42, 0.7), Color(0.35, 0.55, 0.35), Color(0.6, 0.35, 0.6)]
+	var idx := 0
+	for z in h:
+		for x in w:
+			var c := Vector2i(x, z)
+			if raw_at(c) != "H" or seen.has(c):
+				continue
+			var q := [c]
+			seen[c] = true
+			var mn := c
+			var mx := c
+			while not q.is_empty():
+				var k: Vector2i = q.pop_back()
+				mn = Vector2i(mini(mn.x, k.x), mini(mn.y, k.y))
+				mx = Vector2i(maxi(mx.x, k.x), maxi(mx.y, k.y))
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var n: Vector2i = k + d
+					if raw_at(n) == "H" and not seen.has(n):
+						seen[n] = true
+						q.append(n)
+			var wx := (mx.x - mn.x + 1) * S
+			var wz := (mx.y - mn.y + 1) * S
+			var base := cell_center(mn)
+			var center := Vector3(mn.x * S + wx * 0.5, base.y + 2.4, mn.y * S + wz * 0.5)
+			var roof := Node3D.new()
+			add_child(roof)
+			roof.global_position = center
+			var col: Color = palette[idx % palette.size()]
+			idx += 1
+			var along_x := wx >= wz
+			var pr := PrismMesh.new()
+			var rh := minf(wx, wz) * 0.42
+			if along_x:
+				pr.size = Vector3(wz + 0.7, rh, wx + 0.7)
+				Models.part(roof, pr, Models.mat(col), Vector3(0, rh * 0.5, 0), Vector3(0, PI / 2, 0))
+			else:
+				pr.size = Vector3(wx + 0.7, rh, wz + 0.7)
+				Models.part(roof, pr, Models.mat(col), Vector3(0, rh * 0.5, 0))
+			# ridge cap and chimney
+			var ridge_len := (wx if along_x else wz) + 0.8
+			Models.part(roof, Models.box(Vector3(ridge_len, 0.14, 0.2) if along_x else Vector3(0.2, 0.14, ridge_len)), Models.mat(col.darkened(0.3)), Vector3(0, rh + 0.02, 0))
+			var chim := Vector3(wx * 0.25, rh * 0.55, -wz * 0.15) if along_x else Vector3(-wx * 0.15, rh * 0.55, wz * 0.25)
+			Models.part(roof, Models.box(Vector3(0.45, 1.1, 0.45)), Models.mat(Color(0.62, 0.42, 0.35)), chim + Vector3(0, 0.3, 0))
+			var smoke := CPUParticles3D.new()
+			smoke.amount = 8
+			smoke.lifetime = 3.0
+			smoke.direction = Vector3(0.2, 1, 0)
+			smoke.spread = 12.0
+			smoke.gravity = Vector3(0.25, 0.5, 0)
+			smoke.initial_velocity_min = 0.4
+			smoke.initial_velocity_max = 0.7
+			smoke.scale_amount_min = 0.6
+			smoke.scale_amount_max = 1.4
+			var sm := SphereMesh.new()
+			sm.radius = 0.22
+			sm.height = 0.44
+			sm.radial_segments = 6
+			sm.rings = 3
+			var smat := StandardMaterial3D.new()
+			smat.albedo_color = Color(0.92, 0.92, 0.95, 0.55)
+			smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			sm.material = smat
+			smoke.mesh = sm
+			smoke.position = chim + Vector3(0, 0.95, 0)
+			roof.add_child(smoke)
+			# a front door on the street side (south)
+			var door_x := mn.x * S + wx * 0.5
+			var door := Node3D.new()
+			add_child(door)
+			door.global_position = Vector3(door_x, base.y, mx.y * S + S + 0.02)
+			Models.part(door, Models.box(Vector3(0.9, 1.5, 0.08)), Models.mat(Color(0.5, 0.32, 0.2)), Vector3(0, 0.75, 0))
+			Models.part(door, Models.sphere(0.05), Models.mat(Color(1.0, 0.8, 0.3), 0.4), Vector3(0.3, 0.75, 0.06))
+			Models.part(door, Models.box(Vector3(1.2, 0.12, 0.25)), Models.mat(Color(0.45, 0.3, 0.2)), Vector3(0, 1.6, 0.1))
+
+
 ## Flower beds: little coloured flower heads on stems, swaying in the wind.
 func _build_flowers() -> void:
 	var cells := []
@@ -510,6 +722,64 @@ func _build_flowers() -> void:
 
 
 var water_cells: Array = []
+var plates: Array = []
+var reticle: Node3D
+var reticle_target: Node3D
+var _clear_t := 0.5
+
+
+func set_reticle(t: Node3D) -> void:
+	reticle_target = t
+	if reticle == null:
+		reticle = Node3D.new()
+		add_child(reticle)
+		for i in 4:
+			var arm := Node3D.new()
+			arm.rotation.y = i * PI / 2
+			reticle.add_child(arm)
+			var pr := PrismMesh.new()
+			pr.size = Vector3(0.35, 0.3, 0.06)
+			var tri := Models.part(arm, pr, Models.mat(Color(1.0, 0.35, 0.3), 1.5, false), Vector3(0, 0, 0.85), Vector3(-PI / 2, 0, 0))
+			tri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	reticle.visible = t != null
+
+
+func _puzzles(delta: float) -> void:
+	if reticle and reticle_target:
+		if is_instance_valid(reticle_target):
+			reticle.global_position = reticle_target.global_position + Vector3(0, 0.15, 0)
+			reticle.rotation.y += delta * 3.0
+			var s := 1.0 + sin(Time.get_ticks_msec() * 0.01) * 0.1
+			reticle.scale = Vector3(s, 1, s)
+		else:
+			set_reticle(null)
+	# floor switches: all plates of a group pressed -> open its bars
+	if not plates.is_empty():
+		var groups := {}
+		for pl in plates:
+			pl.update_state(self)
+			if not groups.has(pl.switch_id):
+				groups[pl.switch_id] = true
+			if not pl.pressed:
+				groups[pl.switch_id] = false
+		for id in groups:
+			if groups[id] and not Session.marked(level_id, plates.filter(func(q): return q.switch_id == id)[0].cell):
+				trigger_switch(id, plates.filter(func(q): return q.switch_id == id)[0].cell)
+	# defeat every enemy in a room to open its bars
+	_clear_t -= delta
+	if _clear_t <= 0.0 and L.has("clear"):
+		_clear_t = 0.5
+		for id in L["clear"]:
+			var r: Rect2i = L["clear"][id]
+			if Session.marked(level_id, r.position) or not r.has_point(cell_of(player.global_position)):
+				continue
+			var left := 0
+			for e in get_tree().get_nodes_in_group("enemy"):
+				if r.has_point(cell_of(e.global_position)):
+					left += 1
+			if left == 0:
+				Session.mark(level_id, r.position)
+				trigger_switch(id, r.position)
 var _fish_t := 2.0
 var fireflies: CPUParticles3D
 var _spring_t := 0.0
@@ -651,6 +921,9 @@ func apply_settings() -> void:
 	get_viewport().scaling_3d_scale = 1.0 if high else 0.75
 	InputSetup.apply_swap(st["swap_ab"])
 	touch.scale_ui = float(st["touch_size"])
+	CAM_OFFSET = CAM_CLASSIC if st.get("camera", "3d") == "classic" else CAM_3D
+	if cam:
+		cam.rotation = Vector3(-atan2(CAM_OFFSET.y, CAM_OFFSET.z), 0, 0)
 	hud.show_fps = st["show_fps"]
 
 
@@ -674,6 +947,7 @@ func _process(delta: float) -> void:
 				menu.open_pause()
 			_check_hints()
 			_ambient_life(delta)
+			_puzzles(delta)
 			_explore_t -= delta
 			if _explore_t <= 0.0:
 				_explore_t = 0.25
@@ -715,6 +989,10 @@ func _update_camera(delta: float) -> void:
 		return
 	var target := player.global_position + CAM_OFFSET
 	target += Vector3(player.facing.x, 0, player.facing.z) * 1.2
+	if player.target and is_instance_valid(player.target):
+		var mid := (player.target.global_position - player.global_position) * 0.35
+		target += Vector3(mid.x, 0, mid.z)
+	RenderingServer.global_shader_parameter_set("player_pos", player.global_position)
 	cam.global_position = cam.global_position.lerp(target, 1.0 - exp(-5.0 * delta))
 	if shake > 0.0:
 		shake = max(0.0, shake - delta)
@@ -825,6 +1103,17 @@ func is_explored(c: Vector2i) -> bool:
 func try_interact() -> bool:
 	var p := player.global_position
 	var f := player.facing
+	if player.carrying == null:
+		for pot in get_tree().get_nodes_in_group("pot"):
+			var to: Vector3 = pot.global_position - p
+			to.y = 0
+			if to.length() < 1.8 and f.dot(to.normalized()) > 0.3:
+				var vis := Models.pot()
+				add_child(vis)
+				vis.global_position = pot.global_position
+				pot.queue_free()
+				player.lift(vis)
+				return true
 	for n in npcs:
 		var to: Vector3 = n.global_position - p
 		to.y = 0
@@ -1007,10 +1296,10 @@ func collect(kind: String) -> void:
 			add_coins(5)
 			sfx.play("coin", 0.1)
 		"arrows":
-			Session.data["arrows"] = min(50, int(Session.data["arrows"]) + 5)
+			Session.data["arrows"] = min(Session.arrow_cap(), int(Session.data["arrows"]) + 5)
 			sfx.play("pickup")
 		"bomb_drop":
-			Session.data["bombs"] = min(20, int(Session.data["bombs"]) + 2)
+			Session.data["bombs"] = min(Session.bomb_cap(), int(Session.data["bombs"]) + 2)
 			sfx.play("pickup")
 		"key":
 			Session.add_key(level_id, 1)
@@ -1030,9 +1319,14 @@ func boss_defeated(pos: Vector3) -> void:
 	hud.set_boss(0, 0, "")
 	boss_awake = false
 	music.play_track(L["music"])
+	if level_id == "spire_top":
+		Story.vaun_defeated(self)
+		return
 	var stone := "sunstone" if level_id == "keep" else "moonstone"
 	Session.set_flag("beat_" + level_id)
 	Session.save()
+	if level_id == "crypt":
+		Story.rescue_mira(self)
 	hud.toast("The guardian falls... a light appears!", 3.0)
 	var at := cell_center(Vector2i(16, 6)) if level_id == "keep" else cell_center(Vector2i(18, 3))
 	Pickup.spawn(self, "heart_container", at + Vector3(-2.0, 0, 1.0))

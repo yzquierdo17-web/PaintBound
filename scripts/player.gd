@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## grapple brush) and the wall-merge mode: the hero becomes a flat painting on a wall
 ## face and slides along it, over pits and around corners, until the paint runs out.
 
-enum St { NORMAL, ATTACK, MERGED, HURT, FALL, DEAD, CHARGE, SPIN, GRAPPLE, BOW, HOLD }
+enum St { NORMAL, ATTACK, MERGED, HURT, FALL, DEAD, CHARGE, SPIN, GRAPPLE, BOW, HOLD, ROLL }
 
 const SPEED := 6.0
 const MERGE_SPEED := 5.5
@@ -27,6 +27,14 @@ var energy := 100.0
 var paint_max := 100.0
 var charged := false
 var _base_scale := Vector3.ONE
+var vy := 0.0
+var airborne := false
+var target: Node3D = null      # lock-on target (Z-targeting)
+var carrying: Node3D = null    # a lifted pot
+var roll_dir := Vector3.ZERO
+var _bonked := {}
+const ROLL_TIME := 0.38
+const ROLL_SPEED := 10.5
 
 # grapple state
 var gr_dir := Vector3.ZERO
@@ -143,12 +151,16 @@ func _physics_process(delta: float) -> void:
 				st = St.NORMAL
 		St.HOLD:
 			velocity = Vector3.ZERO
+		St.ROLL:
+			_roll(delta)
 		St.MERGED:
 			_merged(delta)
 		St.HURT:
 			_hurt(delta)
 		St.FALL:
 			_fall(delta)
+	if st != St.MERGED and st != St.GRAPPLE and st != St.FALL and st != St.DEAD:
+		_ground_follow(delta)
 	model.visible = st != St.MERGED and (invuln <= 0.0 or int(invuln * 14.0) % 2 == 0)
 	_animate(delta)
 
@@ -168,12 +180,12 @@ func _animate(delta: float) -> void:
 		arm_r.rotation = Vector3(-1.35, sword.rotation.y * 0.8, -0.1)
 	elif st == St.CHARGE or st == St.BOW or st == St.GRAPPLE:
 		arm_r.rotation = Vector3(-1.45, 0, -0.1)
-	elif st == St.HOLD:
+	elif st == St.HOLD or carrying:
 		arm_r.rotation = Vector3(-2.9, 0, -0.3)
 		arm_l.rotation = Vector3(-2.9, 0, 0.3)
 	else:
 		arm_r.rotation = arm_r.rotation.lerp(Vector3(-sw * 0.6, 0, -0.12), k)
-	if st != St.HOLD:
+	if st != St.HOLD and not carrying:
 		arm_l.rotation = arm_l.rotation.lerp(Vector3(sw * 0.6 - 0.3, 0, 0.12), k)
 	var speed_k: float = clamp(velocity.length() / SPEED, 0.0, 1.2)
 	for i in rig["tails"].size():
@@ -195,32 +207,66 @@ func _animate(delta: float) -> void:
 func _normal(delta: float) -> void:
 	var mv := get_move()
 	var dir := Vector3(mv.x, 0, mv.y)
+	_update_target()
 	if dir.length() > 0.15:
-		facing = dir.normalized()
+		if target == null:
+			facing = dir.normalized()
 		_walk_t += delta * 12.0 * dir.length()
 	else:
 		_walk_t = 0.0
+	if target:
+		_face_target()
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-18.0 * delta))
 	body.position.y = abs(sin(_walk_t)) * 0.07
 	body.rotation.z = sin(_walk_t) * 0.06
-	velocity = dir * SPEED + knock
+	var spd := SPEED * (0.8 if carrying else 1.0) * (0.85 if target else 1.0)
+	velocity = dir * spd + knock
 	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
 	move_and_slide()
-	position.y = 0.0
 	if _check_pit():
+		return
+	if carrying:
+		if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("merge") or Input.is_action_just_pressed("item"):
+			throw_carried()
 		return
 	if Input.is_action_just_pressed("attack"):
 		if not g.try_interact():
 			_start_attack()
 	elif Input.is_action_just_pressed("merge"):
-		try_merge()
+		if not try_merge(true):
+			if dir.length() > 0.3:
+				_start_roll(dir.normalized())
+			else:
+				g.hud.toast("Walk up to a wall to merge. Press B while moving to roll.", 1.4)
 	elif Input.is_action_just_pressed("item"):
 		use_item()
 	elif Input.is_action_just_pressed("cycle_item"):
 		cycle_item()
 
 
+## Keeps Rook on the terrain: snaps up stairs, falls with gravity off ledges.
+func _ground_follow(delta: float) -> void:
+	var gy := g.ground_y(global_position)
+	if global_position.y > gy + 0.06:
+		airborne = true
+		vy -= 30.0 * delta
+		global_position.y = maxf(gy, global_position.y + vy * delta)
+		if global_position.y <= gy:
+			if vy < -7.0:
+				Fx.burst(g, global_position + Vector3(0, 0.1, 0), Color(0.75, 0.7, 0.6), 8, 2.5, 0.1)
+				g.sfx.play("land", 0.1, -6.0)
+				g.add_shake(0.08)
+			vy = 0.0
+			airborne = false
+	else:
+		global_position.y = gy
+		vy = 0.0
+		airborne = false
+
+
 func _check_pit() -> bool:
+	if airborne:
+		return false
 	var c := g.cell_of(global_position)
 	if g.is_pit(c):
 		_start_fall()
@@ -238,7 +284,9 @@ func _start_attack() -> void:
 	g.sfx.play("swing", 0.15)
 	# snap to the stick direction for responsive aiming
 	var mv := get_move()
-	if mv.length() > 0.3:
+	if target and is_instance_valid(target):
+		_face_target()
+	elif mv.length() > 0.3:
 		facing = Vector3(mv.x, 0, mv.y).normalized()
 	model.rotation.y = atan2(facing.x, facing.z)
 
@@ -249,7 +297,6 @@ func _attack(delta: float) -> void:
 	velocity = facing * (3.0 * (1.0 - k)) + knock
 	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
 	move_and_slide()
-	position.y = 0.0
 	if k < 0.85:
 		for n in get_tree().get_nodes_in_group("hittable"):
 			if _hit_set.has(n) or not is_instance_valid(n):
@@ -285,7 +332,6 @@ func _charge(delta: float) -> void:
 	if dir.length() > 0.2:
 		_walk_t += delta * 6.0
 	move_and_slide()
-	position.y = 0.0
 	sword.rotation = Vector3(0.05, 0.0, 0)
 	if not charged and st_t >= CHARGE_TIME:
 		charged = true
@@ -373,11 +419,31 @@ func use_item() -> void:
 			g.sfx.play("select", 0.0)
 		"grapple":
 			_start_grapple()
+		"bottle":
+			var b: String = Session.data.get("bottle", "empty")
+			if b == "empty":
+				g.hud.toast("Your bottle is empty. Juniper sells potions by the Paint Spring.", 1.8)
+				g.sfx.play("deny")
+				return
+			if b == "red":
+				hp = max_hp
+				g.hud.toast("Glug glug... All hearts restored!", 1.6)
+			else:
+				energy = paint_max
+				hp = min(max_hp, hp + 4)
+				g.hud.toast("Glug glug... Paint refilled!", 1.6)
+			Session.data["bottle"] = "empty"
+			g.sfx.play("heal", 0.0)
+			Fx.burst(g, global_position + Vector3(0, 1.0, 0), Color(1.0, 0.4, 0.5) if b == "red" else Color(0.4, 0.6, 1.0), 16, 3.0, 0.1)
 		_:
 			g.hud.toast("No item yet.", 1.0)
 
 
 func _aim() -> void:
+	if target and is_instance_valid(target):
+		_face_target()
+		model.rotation.y = atan2(facing.x, facing.z)
+		return
 	var mv := get_move()
 	if mv.length() > 0.3:
 		facing = Vector3(mv.x, 0, mv.y).normalized()
@@ -435,7 +501,7 @@ func _grapple(delta: float) -> void:
 				var off := Vector2(global_position.x, global_position.z) - fc
 				var u: float = clamp(off.dot(t), -0.9, 0.9)
 				var fp := fc + t * u
-				gr_target = Vector3(fp.x, 0, fp.y) + Vector3(n.x, 0, n.y) * WALL_OFFSET
+				gr_target = Vector3(fp.x, g.level_y(c + n), fp.y) + Vector3(n.x, 0, n.y) * WALL_OFFSET
 				m_u = u
 				gr_pull = true
 				gr_merge = true
@@ -447,7 +513,6 @@ func _grapple(delta: float) -> void:
 		_draw_line(origin, head)
 	else:
 		var to := gr_target - global_position
-		to.y = 0
 		var step := PULL_SPEED * delta
 		if to.length() <= step:
 			global_position = gr_target
@@ -539,7 +604,113 @@ func face_point() -> Vector2:
 	return face_center(m_wall, m_n) + Vector2(tangent(m_n)) * m_u
 
 
-func try_merge() -> bool:
+# ------------------------------------------------------------------ lock-on
+## Hold the target button (LT / F) to lock onto the nearest enemy, like Z-targeting.
+func _update_target() -> void:
+	if not Input.is_action_pressed("target"):
+		if target:
+			target = null
+			g.set_reticle(null)
+		return
+	if target and (not is_instance_valid(target) or not target.is_in_group("enemy") or target.global_position.distance_to(global_position) > 15.0):
+		target = null
+	if target == null and Input.is_action_just_pressed("target") or target == null and Engine.get_physics_frames() % 10 == 0:
+		var best: Node3D = null
+		var bd := 12.0
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e) or not e.visible:
+				continue
+			var to: Vector3 = e.global_position - global_position
+			to.y = 0
+			var dd := to.length() - (2.0 if to.normalized().dot(facing) > 0.5 else 0.0)
+			if dd < bd:
+				bd = dd
+				best = e
+		if best:
+			target = best
+			g.sfx.play("lock", 0.0, -6.0)
+		g.set_reticle(target)
+
+
+func _face_target() -> void:
+	var to := target.global_position - global_position
+	to.y = 0
+	if to.length() > 0.1:
+		facing = to.normalized()
+
+
+# ------------------------------------------------------------------ dodge roll
+func _start_roll(dir: Vector3) -> void:
+	st = St.ROLL
+	st_t = 0.0
+	roll_dir = dir
+	if target == null:
+		facing = dir
+	invuln = max(invuln, 0.3)
+	g.sfx.play("roll", 0.1, -4.0)
+
+
+func _roll(delta: float) -> void:
+	var k := st_t / ROLL_TIME
+	body.rotation.x = k * TAU
+	body.position.y = sin(k * PI) * 0.2
+	model.rotation.y = atan2(roll_dir.x, roll_dir.z)
+	velocity = roll_dir * ROLL_SPEED * (1.0 - k * 0.4)
+	move_and_slide()
+	if int(st_t * 30.0) % 3 == 0:
+		Fx.burst(g, global_position + Vector3(0, 0.1, 0), Color(0.8, 0.75, 0.65), 1, 1.0, 0.1)
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i).get_collider()
+		if col is Prop and (col.kind == "tree" or col.kind == "pine") and not _bonked.has(col):
+			_bonked[col] = true
+			col.bonk()
+			g.sfx.play("bonk", 0.0, -2.0)
+			g.add_shake(0.15)
+			knock = -roll_dir * 6.0
+			st = St.HURT
+			st_t = 0.1
+			body.rotation.x = 0.0
+			return
+	if _check_pit():
+		body.rotation.x = 0.0
+		return
+	if st_t >= ROLL_TIME:
+		body.rotation.x = 0.0
+		body.position.y = 0.0
+		st = St.NORMAL
+
+
+# ------------------------------------------------------------------ lift & throw
+func lift(obj: Node3D) -> void:
+	carrying = obj
+	obj.get_parent().remove_child(obj)
+	add_child(obj)
+	obj.position = Vector3(0, 2.05, 0)
+	obj.rotation = Vector3.ZERO
+	g.sfx.play("lift", 0.0, -4.0)
+
+
+func throw_carried() -> void:
+	if carrying == null:
+		return
+	var obj := carrying
+	carrying = null
+	var p := obj.global_position
+	remove_child(obj)
+	obj.queue_free()
+	Thrown.launch(g, p, facing * 7.5 + Vector3(0, 3.5, 0))
+	g.sfx.play("swing", 0.1)
+
+
+func drop_carried() -> void:
+	if carrying:
+		var p := carrying.global_position
+		carrying.queue_free()
+		carrying = null
+		Thrown.launch(g, p, Vector3(0, 0.5, 0))
+
+
+func try_merge(silent := false) -> bool:
 	if energy < MERGE_COST:
 		g.hud.toast("Not enough paint. Wait for the meter to refill.", 1.5)
 		g.sfx.play("deny")
@@ -562,7 +733,8 @@ func try_merge() -> bool:
 			m_n = n
 			found = true
 	if not found:
-		g.hud.toast("Get right up against a wall to merge.", 1.2)
+		if not silent:
+			g.hud.toast("Get right up against a wall to merge.", 1.2)
 		return false
 	var t := Vector2(tangent(m_n))
 	m_u = clamp((p2 - face_center(m_wall, m_n)).dot(t), -Game.S * 0.5, Game.S * 0.5)
@@ -655,7 +827,7 @@ func slide(dist: float, input_dir := Vector2.ZERO) -> bool:
 func _place_on_wall(delta: float) -> void:
 	var fp := face_point()
 	var n3 := Vector3(m_n.x, 0, m_n.y)
-	global_position = Vector3(fp.x, 0, fp.y) + n3 * WALL_OFFSET
+	global_position = Vector3(fp.x, g.level_y(m_wall + m_n), fp.y) + n3 * WALL_OFFSET
 	painting.global_position = global_position + Vector3(0, 0.12 + abs(sin(_walk_t)) * 0.05, 0)
 	# tilt the painting toward the camera so side walls don't show it edge-on
 	var face_dir := (n3 * 0.6 + Vector3(0, 0.9, 1.0)).normalized()
@@ -680,7 +852,7 @@ func _unmerge(forced: bool) -> void:
 	var t := Vector2(tangent(m_n))
 	var u: float = clamp(m_u, -0.5, 0.5)
 	var fc := face_center(m_wall, m_n) + t * u
-	global_position = Vector3(fc.x, 0, fc.y) + n3 * 0.6
+	global_position = Vector3(fc.x, g.level_y(f), fc.y) + n3 * 0.6
 	facing = n3
 	model.rotation.y = atan2(facing.x, facing.z)
 	painting.visible = false
@@ -696,6 +868,9 @@ func _unmerge(forced: bool) -> void:
 func hurt(dmg: int, from: Vector3) -> void:
 	if not can_be_hit() or not g.is_playing():
 		return
+	drop_carried()
+	if Session.flag("charm") and dmg >= 2:
+		dmg = int(ceil(dmg / 2.0))
 	hp -= dmg
 	invuln = 1.1
 	var away := global_position - from
@@ -717,7 +892,6 @@ func _hurt(delta: float) -> void:
 	velocity = knock
 	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
 	move_and_slide()
-	position.y = 0.0
 	if _check_pit():
 		return
 	if st_t > 0.22:

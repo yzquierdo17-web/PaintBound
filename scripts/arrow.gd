@@ -39,6 +39,11 @@ func _physics_process(delta: float) -> void:
 	life -= delta
 	var c := g.cell_of(global_position)
 	if not hostile:
+		for ez in get_tree().get_nodes_in_group("easel"):
+			if Vector2(ez.global_position.x - global_position.x, ez.global_position.z - global_position.z).length() < 1.0:
+				ez.take_hit(1, vel.normalized())
+				queue_free()
+				return
 		for e in get_tree().get_nodes_in_group("eye_switch"):
 			if e.hits(global_position):
 				e.trigger()

@@ -12,7 +12,7 @@ var rig: Dictionary
 static func place(parent: Node, pos: Vector3) -> void:
 	var b := Bomb.new()
 	parent.add_child(b)
-	b.global_position = Vector3(pos.x, 0, pos.z)
+	b.global_position = Vector3(pos.x, Game.inst.ground_y(pos), pos.z)
 
 
 func _ready() -> void:

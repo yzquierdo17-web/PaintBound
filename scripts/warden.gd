@@ -143,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			if st_t > 1.8:
 				g.boss_defeated(global_position)
 				queue_free()
-	position.y = 0.0
+	position.y = g.ground_y(global_position)
 
 
 func _face(dir: Vector3, delta: float, rate: float) -> void:

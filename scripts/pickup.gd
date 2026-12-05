@@ -17,7 +17,7 @@ static func spawn(parent: Node, k: String, pos: Vector3) -> Pickup:
 	var p := Pickup.new()
 	p.kind = k
 	parent.add_child(p)
-	p.global_position = Vector3(pos.x, 0, pos.z)
+	p.global_position = Vector3(pos.x, Game.inst.ground_y(pos), pos.z)
 	return p
 
 
