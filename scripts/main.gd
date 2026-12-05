@@ -73,7 +73,7 @@ func _ready() -> void:
 	w = grid[0].length()
 	if L.has("heights"):
 		hmap.assign(L["heights"])
-	WALL_H = 2.0 if theme == "field" else 1.9
+	WALL_H = 2.0 if theme == "field" or theme == "snow" else 1.9
 	sfx = Sfx.new()
 	add_child(sfx)
 	music = Music.new()
@@ -123,8 +123,8 @@ func raw_at(c: Vector2i) -> String:
 	return grid[c.y][c.x]
 
 
-const SOLID := "#HLBTcX=OxQwlCtfuYrM&RDJAEFIZP"
-const WALKABLE := ".,:_\";*S+"
+const SOLID := "#HLBTcX=OxQwlCtfuYrM&RDJAEFIZP{}()"
+const WALKABLE := ".,:_\";*S+!"
 
 
 func is_solid(c: Vector2i) -> bool:
@@ -227,7 +227,7 @@ func set_cell(c: Vector2i, ch: String) -> void:
 
 
 func floor_char() -> String:
-	return "," if theme == "field" else "."
+	return "," if theme == "field" or theme == "snow" else "."
 
 
 ## Straight-line visibility check across the grid.
@@ -261,6 +261,19 @@ func _environment() -> void:
 			env.background_color = Color(0.08, 0.08, 0.1)
 			env.ambient_light_color = Color(0.55, 0.52, 0.65)
 			env.ambient_light_energy = 0.5
+		"snow":
+			env.background_color = Color(0.7, 0.78, 0.9)
+			env.ambient_light_color = Color(0.55, 0.6, 0.78)
+			env.ambient_light_energy = 0.4
+			env.glow_intensity = 0.2
+			env.fog_enabled = true
+			env.fog_light_color = Color(0.8, 0.86, 0.95)
+			env.fog_density = 0.008
+		"temple":
+			env.background_color = Color(0.03, 0.06, 0.1)
+			env.ambient_light_color = Color(0.4, 0.52, 0.72)
+			env.ambient_light_energy = 0.4
+			env.glow_intensity = 0.2
 		"crypt":
 			env.background_color = Color(0.02, 0.05, 0.07)
 			env.ambient_light_color = Color(0.3, 0.45, 0.58)
@@ -275,7 +288,7 @@ func _environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 28, 0)
 	sun.light_color = Color(1.0, 0.92, 0.82)
-	sun.light_energy = 0.75 if L["outdoor"] else (0.3 if theme == "crypt" else 0.6)
+	sun.light_energy = (0.5 if theme == "snow" else 0.75) if L["outdoor"] else (0.3 if theme == "crypt" else (0.45 if theme == "temple" else 0.6))
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
@@ -284,13 +297,13 @@ func _environment() -> void:
 ## Pulls things out of the map, leaving terrain only. Returns [[char, cell], ...].
 func _normalize_grid() -> Array:
 	var spawns := []
-	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM&+RDJAEFIZP"
+	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM&+RDJAEFIZP!{}()"
 	for z in h:
 		for x in w:
 			var c := Vector2i(x, z)
 			var ch := raw_at(c)
 			if terrain.contains(ch):
-				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M", "&", "+", "R", "D", "J", "A", "E", "F", "I", "Z", "P"]:
+				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M", "&", "+", "R", "D", "J", "A", "E", "F", "I", "Z", "P", "{", "}", "(", ")"]:
 					spawns.append([ch, c])
 				continue
 			spawns.append([ch, c])
@@ -301,7 +314,7 @@ func _normalize_grid() -> Array:
 			elif ch == "C":
 				set_cell(c, "C")
 			elif ch == ">":
-				set_cell(c, ":" if theme == "field" else ".")
+				set_cell(c, ":" if theme == "field" or theme == "snow" else ".")
 			else:
 				set_cell(c, floor_char())
 	# things already used up in this save
@@ -312,6 +325,8 @@ func _normalize_grid() -> Array:
 			set_cell(c, floor_char() if ch != "L" and ch != "B" else ".")
 		if ch == "X" and Session.flag("sunstone"):
 			set_cell(c, ":")
+		if ch == "}" and Session.marked(level_id, c):
+			set_cell(c, floor_char())
 		if ch == "Z" and Session.flag("stolen") and not Session.flag("vaun_beaten"):
 			set_cell(c, ":")
 	return spawns
@@ -441,6 +456,27 @@ func _spawn(spawns: Array) -> void:
 					_add(Prop.make("solid", c), pos)
 			"f":
 				_add(Prop.make("fence", c), pos)
+			"{":
+				var bz := Brazier.new()
+				bz.cell = c
+				bz.switch_id = meta.get(c, "")
+				bz.lit = Session.marked(level_id, c)
+				_add(bz, pos)
+			"}":
+				if raw_at(c) == "}":
+					var ib := IceBlock.new()
+					ib.cell = c
+					_add(ib, pos)
+			"(":
+				var sm := Breakable.new()
+				sm.cell = c
+				sm.kind = "snowman"
+				_add(sm, pos)
+			")":
+				_add(Prop.make("crystal", c), pos)
+			"`":
+				if not Session.marked(level_id, c):
+					Pickup.spawn(self, "hue", pos).mark_cell = c
 			"R", "D":
 				var br := Breakable.new()
 				br.cell = c
@@ -483,6 +519,11 @@ func _spawn(spawns: Array) -> void:
 				_add(kn, pos)
 			"y":
 				_add(Wolf.new(), pos)
+			"<":
+				_add(Gelid.new(), pos)
+			"/":
+				if not Session.flag("beat_temple"):
+					boss = _add(Rimewyrm.new(), pos)
 			"V":
 				if not Session.flag("vaun_beaten"):
 					boss = _add(VaunBoss.new(), pos)
@@ -533,10 +574,76 @@ func _spawn(spawns: Array) -> void:
 					rc.set_meta("cell", c)
 			"9":
 				_animal("deer", pos)
+	if theme == "snow" or theme == "temple":
+		for e in get_children():
+			if "frosty" in e and not (e is Rimewyrm):
+				e.frosty = true
+				Models.frostify(e)
+	if level_id == "field" and Session.flag("horse"):
+		horse = Horse.new()
+		add_child(horse)
+		var hp: Array = Session.data.get("horse_pos", [111.0, 63.0])
+		horse.global_position = Vector3(hp[0], 0, hp[1])
+		horse.global_position.y = ground_y(horse.global_position)
+	if theme == "snow" or theme == "temple":
+		_snowfall()
 	_build_roofs()
 	_build_grass()
 	_build_flowers()
 	_build_water_life()
+
+
+var horse: Horse
+
+
+## Whistle: Dapple comes running (overworld only).
+func call_horse() -> void:
+	if horse == null:
+		hud.toast("Nothing answers your whistle here.", 1.5)
+		sfx.play("deny")
+		return
+	sfx.play("charged", 0.0)
+	hud.toast("Dapple is on her way!", 1.5)
+	horse.call_to(player.global_position + player.facing * -2.0)
+
+
+## Ice arrow: freeze a water cell into a walkable slab for a while.
+func freeze_water(c: Vector2i) -> void:
+	if not is_water(c):
+		return
+	var t := IceTile.new()
+	t.cell = c
+	t.was = raw_at(c)
+	set_cell(c, "!")
+	add_child(t)
+	t.global_position = Vector3(c.x * S + 1.0, level_of(c) * LEVEL_H, c.y * S + 1.0)
+	sfx.play("freeze", 0.0)
+	Fx.burst(self, t.global_position + Vector3(0, 0.3, 0), Color(0.7, 0.92, 1.0), 12, 3.0, 0.1)
+
+
+func _snowfall() -> void:
+	var sn := CPUParticles3D.new()
+	sn.amount = 160 if Session.settings.get("quality", "high") == "high" else 70
+	sn.lifetime = 4.0
+	sn.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sn.emission_box_extents = Vector3(14, 0.5, 11)
+	sn.direction = Vector3(0.3, -1, 0.1)
+	sn.spread = 15.0
+	sn.gravity = Vector3(0.2, -1.2, 0)
+	sn.initial_velocity_min = 0.5
+	sn.initial_velocity_max = 1.2
+	var m := SphereMesh.new()
+	m.radius = 0.05
+	m.height = 0.1
+	m.radial_segments = 4
+	m.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1, 1, 1)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material = mat
+	sn.mesh = m
+	sn.name = "Snow"
+	add_child(sn)
 
 
 func _animal(kind: String, pos: Vector3) -> Animal:
@@ -864,6 +971,9 @@ func _ambient_life(delta: float) -> void:
 	if fireflies:
 		fireflies.global_position = player.global_position + Vector3(0, 1.0, 0)
 		fireflies.emitting = is_night()
+	var snow := get_node_or_null("Snow")
+	if snow:
+		snow.global_position = player.global_position + Vector3(0, 7.0, 0)
 	# fish jump now and then in nearby water
 	_fish_t -= delta
 	if _fish_t <= 0.0 and not water_cells.is_empty():
@@ -1046,8 +1156,10 @@ func _check_warp() -> void:
 
 ## Saves and rebuilds the scene in another level.
 func go_to(level: String, spawn: Vector2i, msg := "") -> void:
-	if state == "cutscene" and msg == "":
-		pass
+	if player.riding:
+		player.dismount()
+	if horse and level_id == "field":
+		Session.data["horse_pos"] = [horse.global_position.x, horse.global_position.z]
 	state = "cutscene"
 	sync_player()
 	Session.data["level"] = level
@@ -1158,6 +1270,16 @@ func give(kind: String, fanfare := false) -> void:
 		"grapple":
 			Session.give_item("grapple")
 			msg = "You got the GRAPPLE BRUSH!\nIt paints a line to posts... or walls, and pulls you along. Hit a wall and you merge straight in!"
+		"fire_arrows":
+			Session.give_item("fire_arrows")
+			Session.data["arrows"] = max(int(Session.data["arrows"]), 20)
+			msg = "You got FIRE ARROWS!\nEquip them with Y. They light braziers, melt ice and burn bushes (costs paint)."
+		"ice_arrows":
+			Session.give_item("ice_arrows")
+			msg = "You got ICE ARROWS!\nFreeze water into ice you can walk on, and freeze enemies solid (costs paint)."
+		"whistle":
+			Session.give_item("whistle")
+			msg = "You got the HORSE WHISTLE!\nUse it (X) in the overworld to call Dapple. Press A next to her to ride."
 		"bombs":
 			Session.give_item("bombs")
 			Session.data["bombs"] = max(int(Session.data["bombs"]), 5)
@@ -1313,6 +1435,13 @@ func collect(kind: String) -> void:
 			give("heart_container", true)
 		"sunstone", "moonstone":
 			Story.got_stone(self, kind)
+		"prism":
+			Story.got_prism(self)
+		"hue":
+			Session.data["hues"] = int(Session.data.get("hues", 0)) + 1
+			sfx.play("secret", 0.0, -4.0)
+			hud.toast("A LOST HUE! (%d/30)  Show Brushwick how many you've found." % int(Session.data["hues"]), 3.0)
+			Session.save()
 
 
 func boss_defeated(pos: Vector3) -> void:
@@ -1321,6 +1450,12 @@ func boss_defeated(pos: Vector3) -> void:
 	music.play_track(L["music"])
 	if level_id == "spire_top":
 		Story.vaun_defeated(self)
+		return
+	if level_id == "temple":
+		Session.set_flag("beat_temple")
+		Session.save()
+		Pickup.spawn(self, "heart_container", pos + Vector3(-2.5, 0, 2.0))
+		Pickup.spawn(self, "prism", pos + Vector3(0, 0, 2.0))
 		return
 	var stone := "sunstone" if level_id == "keep" else "moonstone"
 	Session.set_flag("beat_" + level_id)

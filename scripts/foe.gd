@@ -9,6 +9,7 @@ var flash := 0.0
 var stunned := 0.0
 var falling := -1.0
 var model: Node3D
+var frosty := false
 
 @onready var g: Game = Game.inst
 

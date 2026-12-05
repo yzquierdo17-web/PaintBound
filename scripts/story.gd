@@ -16,6 +16,15 @@ static func on_level_start(g: Game) -> void:
 		await _ending(g)
 	elif g.level_id == "field" and Session.flag("moonstone") and not Session.flag("stolen"):
 		await _stolen(g)
+	elif g.level_id == "peaks" and not Session.flag("peaks_intro"):
+		Session.set_flag("peaks_intro")
+		await _scene(g, [
+			["pip", "Brrr! Frostpeak! Rook, everything's so... white. Even the colours up here are frozen."],
+			["pip", "Brushwick says the Frostpeak Temple at the summit holds a Prism Shard. With that, your sword could cut through anything!"],
+		])
+	elif g.level_id == "temple" and not Session.flag("temple_intro"):
+		Session.set_flag("temple_intro")
+		await _scene(g, [["pip", "The Frostpeak Temple. Careful, the floors are slippery! Blocks on ice will slide until they hit something."]])
 	elif g.level_id == "spire" and not Session.flag("spire_intro"):
 		Session.set_flag("spire_intro")
 		await _scene(g, [
@@ -146,6 +155,12 @@ static func talk(g: Game, n: Npc) -> void:
 			await g.dialogue.say(_sable_lines(g))
 		"hollis":
 			await _hollis(g)
+		"lyle":
+			await _lyle(g)
+		"yuki":
+			await g.dialogue.say([["yuki", "You came up the mountain pass? Cool! Watch out for the yetis, they throw snowballs. Hold RT to block them!"], ["yuki", "Fjell says only fire can melt temple ice. I bet it's somewhere inside."]])
+		"fjell":
+			await g.dialogue.say([["fjell", "Hmph. A painter, this far up? The temple is at the summit, up the stairs past the frozen lake."], ["fjell", "Inside guards a knight of ice. His blade swings wide and slow. A good shield, raised at the very last moment, will stagger him."], ["fjell", "And the Rimewyrm... it breathes in before it breathes out. Give it a mouthful of fire."]])
 		"juniper":
 			await _juniper(g)
 		"reel":
@@ -252,8 +267,10 @@ static func hint(g: Game) -> void:
 		t = "Mira is held in the Tidewater Crypt, north-east past the river. The GRAPPLE BRUSH waits in its west gallery."
 	elif not Session.flag("vaun_beaten"):
 		t = "The Gray Spire stands on the eastern hill. Push the blocks onto both switches, clear the arena, and merge along the tower wall for the Boss Key."
+	elif not Session.flag("prism_blade"):
+		t = "A mountain pass at the north-east corner of the pines leads to FROSTPEAK. Its temple hides the Prism Shard. Fire is the key to its ice."
 	else:
-		t = "Heart pieces: %d of 8 found. Try the lake island, the chasm ledge, Hollis's chickens and the rock ring in the pines." % int(Session.data["heart_pieces"])
+		t = "Heart pieces: %d of 12. Lost Hues: %d of 30. Lyle's range, the frozen lake and Brushwick's rewards still hold prizes." % [int(Session.data["heart_pieces"]), int(Session.data.get("hues", 0))]
 	await g.dialogue.say([["", "The statue's eyes glow...\n" + t]])
 	g.state = "play"
 
@@ -358,12 +375,86 @@ static func _kiki(g: Game) -> void:
 		Session.save()
 
 
+static func _lyle(g: Game) -> void:
+	if not Session.has_item("bow"):
+		await g.dialogue.say([["lyle", "An archery range needs an archer, friend. Come back when you've got a bow."]])
+		return
+	var best := int(Session.data.get("archery_best", 0))
+	var i := await g.dialogue.choose("lyle", "Lyle's Hilltop Range! 30 seconds, arrows on me. 15 points wins a prize, 25 wins my best. Record: %d. 10 drops?" % best, ["Let's shoot! (10)", "Not now"])
+	if i != 0:
+		await g.dialogue.say([["lyle", "The targets will wait."]])
+		return
+	if int(Session.data["coins"]) < 10:
+		await g.dialogue.say([["lyle", "Ten drops, friend. Range upkeep."]])
+		return
+	Session.data["coins"] = int(Session.data["coins"]) - 10
+	await g.dialogue.say([["lyle", "Stand on the hill and face south. Targets pop up below. Ready... GO!"]])
+	g.state = "play"
+	Archery.start(g)
+
+
+static func archery_result(g: Game, score: int) -> void:
+	g.state = "talk"
+	var lines := [["lyle", "Time! You scored %d." % score]]
+	var best := int(Session.data.get("archery_best", 0))
+	if score > best:
+		Session.data["archery_best"] = score
+		lines.append(["lyle", "That's a new record!"])
+	await g.dialogue.say(lines)
+	if score >= 25 and not Session.flag("archery_gold"):
+		Session.set_flag("archery_gold")
+		await g.dialogue.say([["lyle", "Twenty-five?! Incredible. Take this, I won it at a fair years ago."]])
+		await g.give("heart_piece", true)
+	elif score >= 15 and not Session.has_item("ice_arrows"):
+		await g.dialogue.say([["lyle", "Fine shooting! These are yours: ice arrows from the far north. Try freezing the lake."]])
+		await g.give("ice_arrows", true)
+	else:
+		g.add_coins(score * 2)
+		await g.dialogue.say([["lyle", "Here's %d drops for the effort." % (score * 2)]])
+	g.state = "play"
+	Session.save()
+
+
+static func gelid_defeated(g: Game, at: Vector3) -> void:
+	g.state = "cutscene"
+	await g.get_tree().create_timer(0.8).timeout
+	await g.dialogue.say([["", "Gelid's ice armour shatters. Inside the frozen shield, something glows..."]])
+	await g.give("fire_arrows", true)
+	Session.set_flag("gelid")
+	g.state = "play"
+	Session.save()
+
+
+static func got_prism(g: Game) -> void:
+	g.state = "cutscene"
+	g.player.hold_up("hue")
+	g.sfx.play("fanfare", 0.0, -2.0)
+	await g.dialogue.say([
+		["", "You got the PRISM SHARD!\nIt splits light into every colour there is."],
+		["pip", "Hold your sword up to it, Rook!"],
+		["", "The shard melts into Rook's blade. You got the PRISM BLADE! Your sword now hits twice as hard."],
+	])
+	Session.set_flag("prism_blade")
+	g.player.hold_up("")
+	for mi in g.player.sword.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = Models.mat(Color(0.85, 0.6, 1.0), 2.0)
+	g.state = "play"
+	Session.save()
+
+
 # ------------------------------------------------------------------ farm quest
 static func _caught() -> int:
 	return int(Session.data.get("chickens", 0))
 
 
 static func _hollis(g: Game) -> void:
+	if Session.flag("chicken_done") and not Session.flag("horse"):
+		# saves from before 0.5 finished the quest without getting Dapple
+		await g.dialogue.say([["hollis", "Oh! I almost forgot. My mare Dapple's been itching for adventure. Take her! Whistle and she'll come running."]])
+		Session.set_flag("horse")
+		await g.give("whistle", true)
+		Session.save()
+		return
 	if Session.flag("chicken_done"):
 		await g.dialogue.say([["hollis", "The girls are all home safe, thanks to you. Visit the cows any time: they're generous with their milk!"]])
 		return
@@ -381,6 +472,10 @@ static func _hollis(g: Game) -> void:
 	Session.set_flag("chicken_done")
 	await g.dialogue.say([["hollis", "All five! You're a natural chicken wrangler. Here, I found this in the hayloft. It's yours!"]])
 	await g.give("heart_piece", true)
+	await g.dialogue.say([["hollis", "And one more thing. My mare Dapple's been itching for adventure. Take her! Whistle and she'll come running."]])
+	Session.set_flag("horse")
+	await g.give("whistle", true)
+	Session.save()
 
 
 static func catch_chicken(g: Game, a: Animal) -> void:
@@ -420,6 +515,11 @@ static func _shop(g: Game) -> void:
 		if not Session.flag("bought_heart"):
 			opts.append("Piece of Heart  (80)")
 			ids.append(["heart", 80])
+		var hues := int(Session.data.get("hues", 0))
+		var claimed := int(Session.data.get("hue_rewards", 0))
+		if hues >= (claimed + 1) * 10 and claimed < 3:
+			opts.append("Show my Lost Hues (%d)" % hues)
+			ids.append(["hues", 0])
 		opts.append("Just looking, thanks")
 		ids.append(["leave", 0])
 		var i := await g.dialogue.choose("brushwick", "You have %d paint drops. What'll it be?" % int(Session.data["coins"]), opts)
@@ -427,6 +527,22 @@ static func _shop(g: Game) -> void:
 		if pick[0] == "leave":
 			await g.dialogue.say([["brushwick", "Come back any time! And mind the Blight."]])
 			return
+		if pick[0] == "hues":
+			var claimed2 := int(Session.data.get("hue_rewards", 0)) + 1
+			Session.data["hue_rewards"] = claimed2
+			match claimed2:
+				1:
+					await g.dialogue.say([["brushwick", "Ten Lost Hues! The colours that fled the Blight are coming home. Here, for your trouble."]])
+					await g.give("coins50", true)
+					await g.give("coins50", true)
+				2:
+					await g.dialogue.say([["brushwick", "Twenty! My old palette is almost whole again. Take this, it was hidden in my paint cupboard."]])
+					await g.give("heart_piece", true)
+				3:
+					Session.set_flag("prism_outfit")
+					await g.dialogue.say([["brushwick", "All thirty! Ho ho! Let me repaint that tunic of yours with every colour you rescued."], ["", "Rook's outfit shimmers with gold and violet! (Visible next time you change area.)"]])
+			Session.save()
+			continue
 		if int(Session.data["coins"]) < int(pick[1]):
 			g.sfx.play("deny")
 			await g.dialogue.say([["brushwick", "Hmm, not enough paint drops for that one. Try cutting some grass!"]])

@@ -74,6 +74,9 @@ func _ready() -> void:
 		"easel":
 			size = Vector3(1.8, 3.0, 1.8)
 			_easel()
+		"crystal":
+			size = Vector3(1.6, 3.0, 1.6)
+			_crystal()
 		"solid":
 			pass
 	if kind != "solid" or true:
@@ -223,8 +226,27 @@ func _cherry(r: float) -> void:
 	rotation.y = randf() * TAU
 
 
+func _crystal() -> void:
+	var ice := Models.mat(Color(0.6, 0.85, 1.0), 0.8)
+	for i in 5:
+		var a := i * TAU / 5.0
+		Models.spike(self, Vector3(cos(a) * 0.3, 0, sin(a) * 0.3), Vector3(cos(a) * 0.5, 1.0, sin(a) * 0.5), 0.22, randf_range(0.9, 1.6), ice)
+	Models.spike(self, Vector3.ZERO, Vector3.UP, 0.3, 2.0, Models.mat(Color(0.8, 0.95, 1.0), 1.2))
+
+
 func _pine() -> void:
 	var r := randf_range(0.85, 1.2)
+	if Game.inst.theme == "snow":
+		Models.part(self, Models.cyl(0.14, 0.2, 0.8, 8), Models.mat(Color(0.42, 0.28, 0.18)), Vector3(0, 0.4, 0))
+		var gs := Color(0.18, 0.4, 0.35)
+		var sn := Models.mat(Color(0.95, 0.97, 1.0))
+		for t in 3:
+			var rr := (1.0 - t * 0.22) * r
+			var yy := (1.3 + t * 0.7) * r
+			Models.part(self, Models.cyl(0.0, rr, (1.3 - t * 0.2) * r, 9), Models.mat(gs.lightened(t * 0.06)), Vector3(0, yy, 0))
+			Models.part(self, Models.cyl(0.0, rr * 0.75, (0.6 - t * 0.1) * r, 9), sn, Vector3(0, yy + 0.38 * r, 0))
+		rotation.y = randf() * TAU
+		return
 	Models.part(self, Models.cyl(0.14, 0.2, 0.8, 8), Models.mat(Color(0.42, 0.28, 0.18)), Vector3(0, 0.4, 0))
 	var g := Color(0.16, 0.42, 0.3).lerp(Color(0.2, 0.5, 0.32), randf())
 	Models.part(self, Models.cyl(0.0, 1.0 * r, 1.3 * r, 9), Models.mat(g), Vector3(0, 1.3 * r, 0))

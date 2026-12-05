@@ -16,7 +16,7 @@ func _ready() -> void:
 	cs.position.y = 1.5
 	add_child(cs)
 	var g := Game.inst
-	var col := Color(0.47, 0.6, 0.38) if g.theme == "field" else (Color(0.35, 0.45, 0.5) if g.theme == "crypt" else Color(0.42, 0.38, 0.47))
+	var col := Color(0.47, 0.6, 0.38) if g.theme == "field" else (Color(0.7, 0.75, 0.85) if g.theme == "snow" else Color(0.5, 0.62, 0.78) if g.theme == "temple" else Color(0.35, 0.45, 0.5) if g.theme == "crypt" else Color(0.42, 0.38, 0.47))
 	Models.part(self, Models.box(Vector3(2.0, Game.WALL_H, 2.0)), Models.mat(col.darkened(0.1)), Vector3(0, Game.WALL_H * 0.5, 0))
 	var dark := Models.mat(Color(0.12, 0.08, 0.15), 0.0, false)
 	for d in [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:

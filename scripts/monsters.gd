@@ -246,3 +246,27 @@ static func vaun(big := false) -> Dictionary:
 		var gem := Models.part(body, Models.sphere(0.16, 4, 2), m(Color(0.95, 0.3, 0.9), 3.0, false), Vector3(0, 1.2, -0.62))
 		return {"root": root, "body": body, "head": head, "brush": brush, "gem": gem}
 	return {"root": root, "body": body, "head": head, "brush": brush}
+
+
+
+## Rimewyrm: an ice serpent that rises out of holes in the frozen floor.
+static func rimewyrm() -> Dictionary:
+	var root := Node3D.new()
+	var ice := Color(0.65, 0.82, 0.95)
+	var segs := []
+	for i in 6:
+		var sgm := Models.part(root, Models.sphere(0.75 - i * 0.05, 12, 7), m(ice.darkened(0.05 * (i % 2))), Vector3(0, i * 0.7, 0))
+		for side in [-1.0, 1.0]:
+			Models.spike(sgm, Vector3(side * 0.5, 0.2, -0.3), Vector3(side, 0.6, -0.6), 0.12, 0.4, m(Color(0.9, 0.95, 1.0)))
+		segs.append(sgm)
+	var head := Node3D.new()
+	head.position = Vector3(0, 4.3, 0.3)
+	root.add_child(head)
+	Models.part(head, Models.sphere(0.85, 14, 8), m(ice.lightened(0.1)), Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 0.8, 1.25))
+	Models.part(head, Models.box(Vector3(1.1, 0.3, 0.9)), m(ice), Vector3(0, -0.4, 0.75))
+	var mouth := Models.part(head, Models.sphere(0.35, 10, 6), m(Color(0.4, 0.8, 1.0), 0.5, false), Vector3(0, -0.3, 1.05), Vector3.ZERO, Vector3(1.4, 0.6, 0.6))
+	for side in [-1.0, 1.0]:
+		Models.spike(head, Vector3(side * 0.45, 0.45, -0.2), Vector3(side * 0.6, 1, -0.7), 0.15, 0.9, m(Color(0.95, 0.97, 1.0)))
+		Models.anime_eye(head, Vector3(side * 0.38, 0.15, 0.8), side, Color(0.2, 0.5, 1.0), 1.0)
+		Models.part(head, Models.box(Vector3(0.35, 0.06, 0.06)), m(Color(0.15, 0.25, 0.4), 0.0, false), Vector3(side * 0.38, 0.38, 0.85), Vector3(0, 0, side * 0.45))
+	return {"root": root, "head": head, "segs": segs, "mouth": mouth}

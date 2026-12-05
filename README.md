@@ -6,6 +6,29 @@ wall-merge mechanic.
 
 All art, music and sound are generated in code, so the project has no asset files.
 
+## What's new in 0.5 (the Frostpeak update)
+
+- **Frostpeak**: a snowy mountain region north of the Paint Spring. The pass opens once you have the Sunstone. It has:
+  - terraces, a frozen lake and falling snow
+  - Fjell's cabin and Yuki the ice-fisher
+  - yetis that throw snowballs, plus frost slimes, bats and knights
+- **Frostpeak Temple**, the fourth dungeon:
+  - slippery ice floors, and push blocks that glide until something stops them
+  - braziers to light and ice blocks to melt
+  - **Gelid, the Frost Knight** (mini-boss): parry him, then hit him while he staggers
+  - **the Rimewyrm** (boss): shoot a fire arrow into its mouth as it inhales, then strike
+  - the **Prism Blade** as the reward: double sword damage and a rainbow blade
+- **Shield**: hold RT to block. Raise it just as a hit lands to **parry**, which staggers the enemy and reflects bolts.
+- **Fire and ice arrows** (cost paint):
+  - Fire lights braziers, melts ice and burns bushes.
+  - Ice freezes water into a slab you can walk on for 16 seconds.
+- **Dapple the horse**:
+  - Finish Hollis's chicken quest to get her and the whistle.
+  - Ride with A to gallop (uses carrots, which refill), shoot with X, and get off with B.
+  - Use the whistle item to call her anywhere in the field.
+- **30 Lost Hues** hidden in every area. Bring them to Brushwick for rewards at 10, 20 and 30, including a heart piece and a prism outfit.
+- **Lyle's archery range** on the south-west hill: 30 seconds of free arrows, and gold targets are worth 3. Scores of 15 or more win ice arrows, and 25 or more wins a heart piece.
+
 ## What's new in 0.4 (the "real Zelda" update)
 
 - **A properly 3D world:**
@@ -52,6 +75,8 @@ stones, and raises the **Gray Spire**, where the final battle waits.
 | Use item | X | X | L / E |
 | Switch item | Y or LB | Y | Q / Tab |
 | Lock on (hold) | LT | ◎ (toggle) | F / Ctrl |
+| Shield (hold, tap just in time to parry) | RT | ⛨ | R / C |
+| Horse: gallop / get off | A / B | A / B | J / K |
 | Dodge roll | B while moving | B while moving | K / Shift while moving |
 | Lift / throw a pot | A at a pot, then A | A | J |
 | Pause menu | Start | II | Esc / P / Enter |
@@ -135,6 +160,17 @@ Settings can swap A and B. Touch controls hide while a controller is in use.
    - The chasm ledge (merge along the cliff).
    - Hollis's chicken quest.
    - The rock ring in the pines (bomb a rock).
+   - The frozen pond on Frostpeak (freeze it with ice arrows).
+   - The Frostpeak Temple west wing (melt the ice with fire arrows).
+   - Lyle's archery range (25 points).
+   - Brushwick's Lost Hue reward (20 hues).
+7. **Frostpeak** (after the Sunstone, through the pass north of the Paint Spring):
+   - Climb to the summit temple.
+   - East wing: push the block along the ice lane onto the switch.
+   - Beat Gelid (parry, then strike) for the fire arrows.
+   - Light both braziers in the hall to open the west wing and melt the ice around the small key.
+   - North hall: melt the ice cage around the Boss Key.
+   - Rimewyrm: fire arrow into its mouth while it inhales, then sword.
 
 ## Build the APK
 
@@ -143,7 +179,7 @@ APK and uploads it as the **Paintbound-apk** artifact.
 
 ## Tests
 
-`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 99 checks:
+`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 139 checks:
 - merging, sliding over pits and wrapping round corners
 - the shop, bombs and secrets
 - the grapple brush (to posts and into walls)
@@ -158,6 +194,8 @@ APK and uploads it as the **Paintbound-apk** artifact.
 - the new enemies
 - potions, fishing and Kiki's shop
 - the Gray Spire, Vaun's kidnapping of Mira and theft of the stones, and both boss phases
+- shield block and parry, horse riding, Lost Hues and the archery range
+- Frostpeak and its temple: ice arrows, gliding blocks, braziers, melting ice, Gelid and the Rimewyrm
 - every boss, the ending and the music
 
 ## Layout

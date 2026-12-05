@@ -32,6 +32,12 @@ var airborne := false
 var target: Node3D = null      # lock-on target (Z-targeting)
 var carrying: Node3D = null    # a lifted pot
 var roll_dir := Vector3.ZERO
+var shielding := false
+var shield_t := 0.0
+var riding: Horse = null
+var carrots := 3.0
+var dash_t := 0.0
+var free_arrows := false      # archery minigame
 var _bonked := {}
 const ROLL_TIME := 0.38
 const ROLL_SPEED := 10.5
@@ -95,6 +101,9 @@ func _ready() -> void:
 	rig = Models.hero()
 	model = rig["root"]
 	_base_scale = model.scale
+	if Session.flag("prism_blade"):
+		for mi in sword.find_children("*", "MeshInstance3D", true, false):
+			mi.material_override = Models.mat(Color(0.85, 0.6, 1.0), 2.0)
 	body = rig["body"]
 	sword = rig["sword"]
 	add_child(model)
@@ -180,12 +189,15 @@ func _animate(delta: float) -> void:
 		arm_r.rotation = Vector3(-1.35, sword.rotation.y * 0.8, -0.1)
 	elif st == St.CHARGE or st == St.BOW or st == St.GRAPPLE:
 		arm_r.rotation = Vector3(-1.45, 0, -0.1)
+	elif shielding and st == St.NORMAL:
+		arm_r.rotation = arm_r.rotation.lerp(Vector3(-sw * 0.3, 0, -0.12), k)
+		arm_l.rotation = arm_l.rotation.lerp(Vector3(-1.5, -0.6, 0.2), 0.5)
 	elif st == St.HOLD or carrying:
 		arm_r.rotation = Vector3(-2.9, 0, -0.3)
 		arm_l.rotation = Vector3(-2.9, 0, 0.3)
 	else:
 		arm_r.rotation = arm_r.rotation.lerp(Vector3(-sw * 0.6, 0, -0.12), k)
-	if st != St.HOLD and not carrying:
+	if st != St.HOLD and not carrying and not (shielding and st == St.NORMAL):
 		arm_l.rotation = arm_l.rotation.lerp(Vector3(sw * 0.6 - 0.3, 0, 0.12), k)
 	var speed_k: float = clamp(velocity.length() / SPEED, 0.0, 1.2)
 	for i in rig["tails"].size():
@@ -205,9 +217,17 @@ func _animate(delta: float) -> void:
 
 # ------------------------------------------------------------------ normal
 func _normal(delta: float) -> void:
+	if riding:
+		_ride(delta)
+		return
 	var mv := get_move()
 	var dir := Vector3(mv.x, 0, mv.y)
 	_update_target()
+	var want_shield := Input.is_action_pressed("shield") and carrying == null
+	if want_shield and not shielding:
+		shield_t = 0.0
+	shielding = want_shield
+	shield_t += delta
 	if dir.length() > 0.15:
 		if target == null:
 			facing = dir.normalized()
@@ -219,8 +239,13 @@ func _normal(delta: float) -> void:
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-18.0 * delta))
 	body.position.y = abs(sin(_walk_t)) * 0.07
 	body.rotation.z = sin(_walk_t) * 0.06
-	var spd := SPEED * (0.8 if carrying else 1.0) * (0.85 if target else 1.0)
-	velocity = dir * spd + knock
+	var spd := SPEED * (0.8 if carrying else 1.0) * (0.85 if target else 1.0) * (0.45 if shielding else 1.0)
+	if g.raw_at(g.cell_of(global_position)) == "!":
+		# slippery ice: momentum carries you
+		var v := Vector3(velocity.x, 0, velocity.z) - knock
+		velocity = v.lerp(dir * spd * 1.15, 1.0 - exp(-2.2 * delta)) + knock
+	else:
+		velocity = dir * spd + knock
 	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
 	move_and_slide()
 	if _check_pit():
@@ -228,6 +253,8 @@ func _normal(delta: float) -> void:
 	if carrying:
 		if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("merge") or Input.is_action_just_pressed("item"):
 			throw_carried()
+		return
+	if shielding:
 		return
 	if Input.is_action_just_pressed("attack"):
 		if not g.try_interact():
@@ -307,7 +334,7 @@ func _attack(delta: float) -> void:
 			var r: float = n.get("hit_radius") if n.get("hit_radius") != null else 0.5
 			if d < SWORD_REACH + r and (d < 0.7 or facing.dot(to / d) > 0.15):
 				_hit_set[n] = true
-				n.take_hit(1, to.normalized() if d > 0.01 else facing)
+				n.take_hit(2 if Session.flag("prism_blade") else 1, to.normalized() if d > 0.01 else facing)
 				if n.is_in_group("enemy"):
 					g.hitstop(0.05)
 		if st_t < delta * 1.5:
@@ -367,7 +394,7 @@ func _spin(delta: float) -> void:
 		var r: float = n.get("hit_radius") if n.get("hit_radius") != null else 0.5
 		if to.length() < SPIN_REACH + r:
 			_hit_set[n] = true
-			n.take_hit(2, to.normalized() if to.length() > 0.01 else facing)
+			n.take_hit(3 if Session.flag("prism_blade") else 2, to.normalized() if to.length() > 0.01 else facing)
 			if n.is_in_group("enemy"):
 				g.hitstop(0.06)
 	if st_t >= SPIN_TIME:
@@ -393,17 +420,27 @@ func cycle_item() -> void:
 func use_item() -> void:
 	var item: String = Session.data["cur_item"]
 	match item:
-		"bow":
-			if int(Session.data["arrows"]) <= 0:
+		"bow", "fire_arrows", "ice_arrows":
+			if not free_arrows and int(Session.data["arrows"]) <= 0:
 				g.hud.toast("Out of arrows! Cut grass or visit the shop.", 1.5)
 				g.sfx.play("deny")
 				return
-			Session.data["arrows"] = int(Session.data["arrows"]) - 1
+			var kind: String = {"bow": "normal", "fire_arrows": "fire", "ice_arrows": "ice"}[item]
+			if kind != "normal":
+				if energy < 15.0:
+					g.hud.toast("Magic arrows need paint!", 1.2)
+					g.sfx.play("deny")
+					return
+				energy -= 15.0
+			if not free_arrows:
+				Session.data["arrows"] = int(Session.data["arrows"]) - 1
 			_aim()
-			Arrow.fire(g, global_position + Vector3(0, 0.9, 0) + facing * 0.6, facing * 20.0, false)
+			Arrow.fire(g, global_position + Vector3(0, 0.9, 0) + facing * 0.6, facing * 20.0, false, kind)
 			g.sfx.play("bow")
 			st = St.BOW
 			st_t = 0.0
+		"whistle":
+			g.call_horse()
 		"bombs":
 			if int(Session.data["bombs"]) <= 0:
 				g.hud.toast("Out of ink bombs! Brushwick sells more.", 1.5)
@@ -865,10 +902,48 @@ func _unmerge(forced: bool) -> void:
 
 
 # ------------------------------------------------------------------ damage
+## 0 = not blocked, 1 = blocked by the shield, 2 = perfect parry.
+func shield_check(from: Vector3) -> int:
+	if not shielding or st != St.NORMAL or riding:
+		return 0
+	var to := from - global_position
+	to.y = 0
+	if to.length() < 0.01 or facing.dot(to.normalized()) < 0.35:
+		return 0
+	return 2 if shield_t < 0.25 else 1
+
+
+func _on_block(kind: int, from: Vector3) -> void:
+	var away := global_position - from
+	away.y = 0
+	knock = away.normalized() * (2.0 if kind == 2 else 5.0)
+	Fx.burst(g, global_position + facing * 0.6 + Vector3(0, 0.9, 0), Color(1.0, 0.95, 0.6), 8 if kind == 2 else 4, 3.0, 0.07)
+	if kind == 2:
+		g.sfx.play("parry", 0.0)
+		g.hitstop(0.12)
+		g.rumble(0.3, 0.6, 0.15)
+		g.hud.toast("PARRY!", 0.8)
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if is_instance_valid(e) and e.global_position.distance_to(from) < 3.0:
+				if e.has_method("parried"):
+					e.parried()
+				elif e.has_method("stun"):
+					e.stun(2.0)
+				break
+	else:
+		g.sfx.play("clang", 0.1, -4.0)
+
+
 func hurt(dmg: int, from: Vector3) -> void:
 	if not can_be_hit() or not g.is_playing():
 		return
+	var sc := shield_check(from)
+	if sc > 0:
+		_on_block(sc, from)
+		return
 	drop_carried()
+	if riding:
+		dismount()
 	if Session.flag("charm") and dmg >= 2:
 		dmg = int(ceil(dmg / 2.0))
 	hp -= dmg
@@ -939,3 +1014,67 @@ func _die() -> void:
 	model.rotation.z = PI / 2
 	model.position.y = 0.3
 	g.game_over()
+
+
+
+# ------------------------------------------------------------------ horse riding
+func mount(h: Horse) -> void:
+	riding = h
+	shielding = false
+	target = null
+	g.set_reticle(null)
+	h.mounted = true
+	global_position = h.global_position
+	facing = Vector3(sin(h.rotation.y), 0, cos(h.rotation.y))
+	model.position.y = 0.95
+	g.sfx.play("neigh", 0.1, -4.0)
+	g.hud.toast("A: gallop dash (carrots)   B: get off", 2.0)
+
+
+func dismount() -> void:
+	if riding == null:
+		return
+	var h := riding
+	riding = null
+	h.mounted = false
+	model.position.y = 0.0
+	var side := Vector3(-facing.z, 0, facing.x)
+	global_position = h.global_position + side * 1.0
+	Session.data["horse_pos"] = [h.global_position.x, h.global_position.z]
+
+
+func _ride(delta: float) -> void:
+	var mv := get_move()
+	var dir := Vector3(mv.x, 0, mv.y)
+	carrots = min(3.0, carrots + delta / 3.0)
+	dash_t = max(0.0, dash_t - delta)
+	if Input.is_action_just_pressed("attack") and carrots >= 1.0 and dash_t <= 0.0:
+		carrots -= 1.0
+		dash_t = 0.9
+		g.sfx.play("neigh", 0.1, -6.0)
+	if Input.is_action_just_pressed("merge"):
+		dismount()
+		return
+	if Input.is_action_just_pressed("item") and Session.data["cur_item"] in ["bow", "fire_arrows", "ice_arrows"]:
+		use_item()
+	var speed := 16.0 if dash_t > 0.0 else 10.5
+	if dir.length() > 0.15:
+		var want := atan2(dir.x, dir.z)
+		var cur := atan2(facing.x, facing.z)
+		cur = lerp_angle(cur, want, 1.0 - exp(-6.0 * delta))
+		facing = Vector3(sin(cur), 0, cos(cur))
+		_walk_t += delta * 14.0
+	elif dash_t <= 0.0:
+		speed = 0.0
+	velocity = facing * speed * (dir.length() if dash_t <= 0.0 else 1.0) + knock
+	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
+	move_and_slide()
+	model.rotation.y = atan2(facing.x, facing.z)
+	model.position.y = 0.95 + abs(sin(_walk_t)) * 0.08
+	riding.global_position = global_position
+	riding.rotation.y = model.rotation.y
+	riding.gallop = velocity.length()
+	if dash_t > 0.0 and int(dash_t * 20.0) % 2 == 0:
+		Fx.burst(g, global_position + Vector3(0, 0.1, 0) - facing, Color(0.8, 0.72, 0.6), 2, 2.0, 0.12)
+	if _check_pit():
+		dismount()

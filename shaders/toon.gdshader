@@ -28,7 +28,11 @@ uniform float band_softness = 0.04;
 uniform bool use_vertex_color = false;
 
 void fragment() {
-	if (occluding((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, INV_VIEW_MATRIX, FRAGCOORD.xy)) {
+	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 wnrm = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	// walkable ground on raised terraces (y = multiple of 1.5m) never fades out
+	bool ground = wnrm.y > 0.9 && abs(fract(wpos.y / 1.5 + 0.5) - 0.5) * 1.5 < 0.08;
+	if (!ground && occluding(wpos, INV_VIEW_MATRIX, FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 base = albedo.rgb;

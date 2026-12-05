@@ -56,6 +56,11 @@ func _ready() -> void:
 	sounds["bonk"] = _make(0.22, func(t, k): return (sin(TAU * t * (160.0 - 80.0 * k)) * 0.7 + _noise() * 0.2) * (1.0 - k))
 	sounds["lift"] = _make(0.15, func(t, k): return sin(TAU * t * (300.0 + 300.0 * k)) * 0.3 * (1.0 - k))
 	sounds["push"] = _make(0.35, func(t, k): return (_noise() * 0.4 + _sq(t, 60.0) * 0.2) * sin(k * PI))
+	sounds["parry"] = _make(0.35, func(t, k): return (sin(TAU * t * 2400.0) * 0.35 + sin(TAU * t * 3600.0) * 0.25) * (1.0 - k))
+	sounds["neigh"] = _make(0.6, func(t, k): return _sq(t, 500.0 + 200.0 * sin(k * 30.0) - 250.0 * k) * 0.22 * sin(k * PI))
+	sounds["fire"] = _make(0.4, func(t, k): return _noise() * 0.4 * (1.0 - k) * (0.6 + 0.4 * sin(t * 90.0)))
+	sounds["freeze"] = _make(0.4, func(t, k): return sin(TAU * t * (2000.0 - 1200.0 * k)) * 0.25 * (1.0 - k) + _noise() * 0.1 * (1.0 - k))
+	sounds["target"] = _make(0.15, func(t, k): return _sq(t, 1100.0 + 600.0 * k) * 0.25 * (1.0 - k))
 	sounds["win"] = _make(1.2, func(t, k): return sin(TAU * t * [523.0, 659.0, 784.0, 1046.0][min(3, int(k * 5.0))]) * (1.0 - k * 0.8) * 0.45)
 
 

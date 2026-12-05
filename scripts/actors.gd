@@ -53,6 +53,26 @@ const DASH := {
 	"name": "Dash", "style": "mail", "hair": Color(0.3, 0.2, 0.15), "hair_dark": Color(0.2, 0.12, 0.08),
 	"iris": Color(0.4, 0.3, 0.2), "outfit": Color(0.25, 0.4, 0.75), "trim": Color(0.95, 0.8, 0.3),
 }
+const LYLE := {
+	"name": "Lyle", "style": "spiky", "hair": Color(0.3, 0.55, 0.35), "hair_dark": Color(0.18, 0.38, 0.22),
+	"iris": Color(0.6, 0.45, 0.2), "outfit": Color(0.35, 0.5, 0.3), "trim": Color(0.85, 0.75, 0.5),
+	"scarf": Color(0.75, 0.55, 0.3),
+}
+const YUKI := {
+	"name": "Yuki", "style": "kid", "hair": Color(0.85, 0.9, 1.0), "hair_dark": Color(0.6, 0.7, 0.85),
+	"iris": Color(0.3, 0.55, 0.95), "outfit": Color(0.9, 0.35, 0.45), "trim": Color(1, 1, 1),
+	"scarf": Color(0.95, 0.95, 1.0), "scale": 0.85,
+}
+const FJELL := {
+	"name": "Fjell", "style": "fisher", "hair": Color(0.9, 0.9, 0.92), "hair_dark": Color(0.7, 0.7, 0.75),
+	"iris": Color(0.3, 0.45, 0.6), "outfit": Color(0.45, 0.32, 0.25), "trim": Color(0.95, 0.95, 1.0),
+	"beard": true, "eye_size": 0.7, "scale": 1.1,
+}
+const ROOK_PRISM := {
+	"name": "Rook", "style": "spiky", "hair": Color(0.95, 0.5, 0.2), "hair_dark": Color(0.7, 0.3, 0.12),
+	"iris": Color(0.15, 0.6, 0.8), "outfit": Color(0.95, 0.75, 0.25), "trim": Color(1.0, 1.0, 1.0),
+	"scarf": Color(0.65, 0.35, 0.95), "sword": true, "shield": true,
+}
 const VAUN := {
 	"name": "Vaun", "style": "spiky", "hair": Color(0.78, 0.78, 0.82), "hair_dark": Color(0.55, 0.55, 0.6),
 	"iris": Color(0.5, 0.5, 0.55), "outfit": Color(0.3, 0.3, 0.34), "trim": Color(0.85, 0.85, 0.88),
@@ -90,6 +110,12 @@ static func spec_for(id: String) -> Dictionary:
 			return DASH
 		"vaun":
 			return VAUN
+		"lyle":
+			return LYLE
+		"yuki":
+			return YUKI
+		"fjell":
+			return FJELL
 		"mira_captive":
 			return MIRA
 	if id.begins_with("folk"):

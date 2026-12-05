@@ -276,3 +276,48 @@ static func emote_heart() -> Node3D:
 	var h := Models.heart()
 	h.scale = Vector3.ONE * 0.6
 	return h
+
+
+
+## Dapple the horse: dappled coat, cream mane, red saddle.
+static func horse() -> Dictionary:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	root.add_child(body)
+	var coat := Color(0.62, 0.45, 0.32)
+	var mane := Color(0.95, 0.9, 0.78)
+	Models.part(body, Models.capsule(0.42, 1.7), m(coat), Vector3(0, 1.05, 0), Vector3(PI / 2, 0, 0))
+	for sp in [Vector3(0.3, 1.2, -0.3), Vector3(-0.32, 1.1, 0.2), Vector3(0.25, 1.0, 0.45), Vector3(-0.2, 1.3, -0.55)]:
+		Models.part(body, Models.sphere(0.09, 6, 4), m(coat.lightened(0.35), 0.0, false), sp, Vector3.ZERO, Vector3(1, 0.6, 1))
+	Models.part(body, Models.box(Vector3(0.75, 0.12, 0.7)), m(Color(0.75, 0.2, 0.2)), Vector3(0, 1.48, -0.05))
+	Models.part(body, Models.box(Vector3(0.8, 0.05, 0.75)), m(Color(1.0, 0.8, 0.3)), Vector3(0, 1.42, -0.05))
+	var legs := []
+	for lx in [-0.22, 0.22]:
+		for lz in [-0.55, 0.55]:
+			var leg := Node3D.new()
+			leg.position = Vector3(lx, 0.85, lz)
+			body.add_child(leg)
+			Models.part(leg, Models.cyl(0.09, 0.07, 0.8, 8), m(coat), Vector3(0, -0.4, 0))
+			Models.part(leg, Models.cyl(0.09, 0.1, 0.12, 8), m(Color(0.25, 0.2, 0.2)), Vector3(0, -0.8, 0))
+			Models.part(leg, Models.cyl(0.095, 0.095, 0.12, 8), m(mane), Vector3(0, -0.68, 0))
+			legs.append(leg)
+	var neck := Node3D.new()
+	neck.position = Vector3(0, 1.3, 0.75)
+	body.add_child(neck)
+	Models.part(neck, Models.cyl(0.2, 0.28, 0.8, 10), m(coat), Vector3(0, 0.3, 0.12), Vector3(-0.5, 0, 0))
+	for i in 4:
+		Models.spike(neck, Vector3(0, 0.15 + i * 0.16, -0.08 - i * 0.04), Vector3(0, 0.3, -1), 0.08, 0.25, m(mane))
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.72, 0.38)
+	neck.add_child(head)
+	Models.part(head, Models.capsule(0.17, 0.62), m(coat), Vector3(0, -0.05, 0.12), Vector3(PI / 2 - 0.35, 0, 0))
+	Models.part(head, Models.sphere(0.15, 8, 5), m(coat.lightened(0.25)), Vector3(0, -0.15, 0.38))
+	Models.part(head, Models.box(Vector3(0.05, 0.25, 0.04)), m(Color.WHITE, 0.0, false), Vector3(0, 0.05, 0.27), Vector3(0.4, 0, 0))
+	for side in [-1.0, 1.0]:
+		Models.spike(head, Vector3(side * 0.08, 0.18, -0.08), Vector3(side * 0.2, 1, -0.2), 0.05, 0.18, m(coat))
+	var eyes := _eyes(head, Vector3(0, 0.05, 0.16), 0.13, Color(0.3, 0.2, 0.1), 0.5, 1.0)
+	var tail := Node3D.new()
+	tail.position = Vector3(0, 1.2, -0.95)
+	body.add_child(tail)
+	Models.spike(tail, Vector3.ZERO, Vector3(0, -1, -0.4), 0.13, 0.75, m(mane))
+	return {"root": root, "body": body, "legs": legs, "head": head, "tail": tail, "eyes": eyes}

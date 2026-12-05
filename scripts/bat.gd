@@ -3,6 +3,7 @@ extends Node3D
 ## Bat: hovers until the hero is near, then swoops in looping arcs. Flies over pits.
 
 var hp := 1
+var frosty := false
 var hit_radius := 0.45
 var rig: Dictionary
 var home := Vector3.ZERO

@@ -68,5 +68,10 @@ func _try_slide(dir: Vector2i) -> void:
 	sliding = true
 	g.sfx.play("push", 0.0)
 	var tw := create_tween()
-	tw.tween_property(self, "global_position", g.cell_center(dest), 0.4).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(func(): sliding = false)
+	var on_ice := under == "!"
+	tw.tween_property(self, "global_position", g.cell_center(dest), 0.18 if on_ice else 0.4).set_trans(Tween.TRANS_LINEAR if on_ice else Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		sliding = false
+		# blocks keep gliding across ice until something stops them
+		if on_ice:
+			_try_slide(dir))

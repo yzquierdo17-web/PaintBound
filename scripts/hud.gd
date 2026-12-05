@@ -48,6 +48,14 @@ class HudDraw extends Control:
 		# paint drops (money)
 		_gem(Vector2(30, by + 38), Color(0.35, 0.9, 0.45))
 		draw_string(font, Vector2(46, by + 47), "%d" % int(Session.data["coins"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		# carrots while riding Dapple
+		if p.riding:
+			for i in 3:
+				var cc := Vector2(130 + i * 28, by + 40)
+				var lit := p.carrots >= i + 1
+				draw_colored_polygon(PackedVector2Array([cc + Vector2(-7, -8), cc + Vector2(7, -8), cc + Vector2(0, 12)]), Color(1.0, 0.55, 0.15) if lit else Color(0.3, 0.25, 0.3))
+				draw_line(cc + Vector2(-3, -8), cc + Vector2(-5, -15), Color(0.3, 0.8, 0.3), 3.0)
+				draw_line(cc + Vector2(3, -8), cc + Vector2(5, -15), Color(0.3, 0.8, 0.3), 3.0)
 		var vw := get_viewport_rect().size.x
 		# item slot (X)
 		var ic := Vector2(vw - 70, 62)
@@ -56,8 +64,8 @@ class HudDraw extends Control:
 		var item: String = Session.data["cur_item"]
 		_item_icon(item, ic)
 		draw_string(font, ic + Vector2(-48, -26), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.55, 0.75, 1.0))
-		if item == "bow" or item == "bombs":
-			var n := int(Session.data["arrows"] if item == "bow" else Session.data["bombs"])
+		if item == "bow" or item == "bombs" or item.ends_with("_arrows"):
+			var n := int(Session.data["bombs"] if item == "bombs" else Session.data["arrows"])
 			draw_string(font, ic + Vector2(8, 36), "%d" % n, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 		if Session.data["items"].size() > 1:
 			draw_string(font, ic + Vector2(-48, 40), "Y", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.85, 0.4))
@@ -107,6 +115,15 @@ class HudDraw extends Control:
 
 	func _item_icon(item: String, c: Vector2) -> void:
 		match item:
+			"fire_arrows", "ice_arrows":
+				var tip := Color(1.0, 0.5, 0.15) if item == "fire_arrows" else Color(0.6, 0.9, 1.0)
+				draw_line(c + Vector2(-18, 14), c + Vector2(12, -12), Color(0.9, 0.75, 0.5), 4.0)
+				draw_circle(c + Vector2(14, -14), 9, tip)
+				draw_circle(c + Vector2(14, -14), 4, Color.WHITE)
+			"whistle":
+				draw_rect(Rect2(c + Vector2(-18, -6), Vector2(26, 12)), Color(0.85, 0.75, 0.4))
+				draw_circle(c + Vector2(10, 0), 9, Color(0.85, 0.75, 0.4))
+				draw_circle(c + Vector2(10, 0), 4, Color(0.3, 0.2, 0.1))
 			"bow":
 				draw_arc(c + Vector2(-6, 0), 22, -1.2, 1.2, 16, Color(0.7, 0.45, 0.9), 5.0)
 				draw_line(c + Vector2(-6 + 22 * cos(-1.2), 22 * sin(-1.2)), c + Vector2(-6 + 22 * cos(1.2), 22 * sin(1.2)), Color.WHITE, 2.0)

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Slime enemy: wanders, chases the hero, avoids pits (unless knocked into one).
 
 var hp := 2
+var frosty := false
 var hit_radius := 0.5
 var knock := Vector3.ZERO
 var wander_dir := Vector3.ZERO

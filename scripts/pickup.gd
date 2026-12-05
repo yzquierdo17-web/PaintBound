@@ -66,6 +66,11 @@ func _ready() -> void:
 			model.scale = Vector3.ONE * 1.8
 		"moonstone":
 			model = Models.moonstone()
+		"hue":
+			model = Models.hue()
+		"prism":
+			model = Models.hue()
+			model.scale = Vector3.ONE * 2.0
 		_:
 			model = Models.sunstone()
 	add_child(model)
@@ -76,6 +81,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	_delay -= delta
 	var big := kind in ["sunstone", "moonstone", "heart_container"]
+	if kind == "hue":
+		model.rotation.x += delta * 1.3
 	model.position.y = 0.7 + sin(_t * 3.0) * 0.12 + (0.6 if big else 0.0)
 	model.rotation.y += delta * 2.0
 	if _life > 0.0:

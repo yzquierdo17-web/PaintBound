@@ -50,6 +50,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		var p := g.player
 		if Vector3(p.global_position.x, 0, p.global_position.z).distance_to(flat) < 0.55 and p.can_be_hit():
+			var sc := p.shield_check(global_position - vel.normalized())
+			if sc == 2:
+				p._on_block(2, global_position)
+				take_hit(0, -vel.normalized())
+				return
+			elif sc == 1:
+				p._on_block(1, global_position)
+				Fx.burst(g, global_position, color, 6, 2.0, 0.08)
+				queue_free()
+				return
 			p.hurt(1, global_position)
 			queue_free()
 

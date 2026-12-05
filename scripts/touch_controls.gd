@@ -77,6 +77,7 @@ func buttons() -> Array:
 		{"action": "attack", "label": "A", "pos": Vector2(s.x - 125 * k, s.y - 125 * k), "r": 70.0 * k, "color": Color(0.25, 0.7, 0.35)},
 		{"action": "merge", "label": "B", "pos": Vector2(s.x - 280 * k, s.y - 80 * k), "r": 56.0 * k, "color": Color(0.6, 0.35, 0.95)},
 		{"action": "pause", "label": "II", "pos": Vector2(s.x - 300, 52), "r": 30.0, "color": Color(0.3, 0.3, 0.35)},
+		{"action": "shield", "label": "⛨", "pos": Vector2(s.x - 70 * k, s.y - 400 * k), "r": 36.0 * k, "color": Color(0.35, 0.55, 0.75)},
 		{"action": "target", "label": "◎", "pos": Vector2(s.x - 70 * k, s.y - 290 * k), "r": 38.0 * k, "color": Color(0.85, 0.3, 0.3) if _lock_on else Color(0.45, 0.3, 0.3)},
 	]
 	if not Session.data.get("items", []).is_empty():

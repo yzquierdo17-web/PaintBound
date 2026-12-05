@@ -88,6 +88,10 @@ static func cell_color(ch: String) -> Color:
 			return Color(0.5, 0.5, 0.55)
 		"+":
 			return Color(0.75, 0.5, 1.0)
+		"!":
+			return Color(0.7, 0.88, 1.0)
+		"{", "}", ")":
+			return Color(0.6, 0.8, 0.95)
 		"X", "c":
 			return Color(0.5, 0.5, 0.55)
 		"O", "l", "Q":

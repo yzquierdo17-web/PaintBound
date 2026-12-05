@@ -132,7 +132,7 @@ static func _cliffs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 		else:
 			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z0 + Game.S)
 		var nv := Vector3(d.x, 0, d.y)
-		var rock := Color(0.56, 0.46, 0.37) if g.theme == "field" else Color(0.36, 0.33, 0.42)
+		var rock := Color(0.56, 0.46, 0.37) if g.theme == "field" else (Color(0.55, 0.6, 0.7) if g.theme == "snow" else Color(0.36, 0.33, 0.42))
 		rock = rock.lightened((_hash(c + d) - 0.5) * 0.1)
 		var y := bottom
 		var band := 0
@@ -141,7 +141,7 @@ static func _cliffs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 			_quad(st, a + Vector3(0, y, 0), b + Vector3(0, y, 0), b + Vector3(0, y2, 0), a + Vector3(0, y2, 0), nv, rock.darkened(0.08 * (band % 2)))
 			y = y2
 			band += 1
-		var lip := Color(0.34, 0.6, 0.3) if g.theme == "field" else rock.lightened(0.15)
+		var lip := Color(0.34, 0.6, 0.3) if g.theme == "field" else (Color(0.95, 0.97, 1.0) if g.theme == "snow" else rock.lightened(0.15))
 		_quad(st, a + Vector3(0, -0.18, 0), b + Vector3(0, -0.18, 0), b, a, nv, lip)
 		# ledge collider on the low side
 		var mid := (a + b) * 0.5 + Vector3(0, _yoff, 0)
@@ -163,7 +163,7 @@ static func _stairs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 	var center := Vector3(x0 + 1.0, 0, z0 + 1.0)
 	var up := Vector3(d.x, 0, d.y)
 	var side := Vector3(-d.y, 0, d.x)
-	var stone := Color(0.7, 0.66, 0.6) if g.theme == "field" else Color(0.48, 0.45, 0.52)
+	var stone := Color(0.7, 0.66, 0.6) if g.theme == "field" or g.theme == "snow" else Color(0.48, 0.45, 0.52)
 	var steps := 4
 	for i in steps:
 		var y: float = lerp(lo, hi, float(i + 1) / steps)
@@ -220,6 +220,10 @@ static func palette(theme: String) -> Array:
 			return [Color(0.27, 0.35, 0.37), Color(0.24, 0.31, 0.33), Color(0.18, 0.24, 0.26), Color(0.3, 0.42, 0.48), Color(0.17, 0.24, 0.3), Color(0.2, 0.28, 0.33)]
 		"spire":
 			return [Color(0.46, 0.45, 0.5), Color(0.41, 0.4, 0.46), Color(0.22, 0.21, 0.26), Color(0.4, 0.38, 0.48), Color(0.24, 0.22, 0.3), Color(0.3, 0.28, 0.36)]
+		"snow":
+			return [Color(0.8, 0.84, 0.9), Color(0.77, 0.81, 0.88), Color(0.77, 0.81, 0.88), Color(0.55, 0.6, 0.7), Color(0.4, 0.44, 0.54), Color(0.95, 0.97, 1.0)]
+		"temple":
+			return [Color(0.62, 0.74, 0.84), Color(0.56, 0.68, 0.8), Color(0.34, 0.42, 0.55), Color(0.52, 0.66, 0.82), Color(0.3, 0.38, 0.55), Color(0.78, 0.88, 0.97)]
 		"field":
 			return [Color(0.42, 0.68, 0.32), Color(0.39, 0.64, 0.3), Color(0.39, 0.64, 0.3), Color(0.58, 0.47, 0.36), Color(0.42, 0.33, 0.25), Color(0.38, 0.62, 0.3)]
 	return [Color(0.5, 0.46, 0.41), Color(0.44, 0.4, 0.37), Color(0.3, 0.28, 0.27), Color(0.42, 0.38, 0.47), Color(0.3, 0.27, 0.34), Color(0.3, 0.27, 0.36)]
@@ -255,7 +259,13 @@ static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
 		for side in [0.0, Game.S - 0.12]:
 			_box_top(st, Vector3(x0, 0.4, z0 + side), Vector3(x0 + Game.S, 0.4, z0 + side + 0.12), Color(0.45, 0.3, 0.18))
 		return
-	if g.theme == "field":
+	if ch == "!":
+		# glossy ice: pale blue sheet with a few bright streaks
+		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), Color(0.55, 0.74, 0.88).lightened(v))
+		var k := _hash(c * 7)
+		_box_top(st, Vector3(x0 + 0.3 + k, 0.01, z0 + 0.2), Vector3(x0 + 0.45 + k, 0.01, z0 + 1.6 - k * 0.5), Color(0.8, 0.9, 0.98))
+		return
+	if g.theme == "field" or g.theme == "snow":
 		var col: Color = (pal[0] if checker else pal[1]).lightened(v)
 		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), col)
 		return
@@ -347,7 +357,7 @@ static func _pit(g: Game, st: SurfaceTool, c: Vector2i, depth: float) -> void:
 		var s: Array = sides[dir]
 		var a: Vector3 = s[0]
 		var b: Vector3 = s[1]
-		var earth := Color(0.45, 0.33, 0.24) if g.theme == "field" else Color(0.2, 0.17, 0.22)
+		var earth := Color(0.45, 0.33, 0.24) if g.theme == "field" else (Color(0.5, 0.56, 0.66) if g.theme == "snow" else Color(0.2, 0.17, 0.22))
 		if g.raw_at(c) == "%":
 			earth = Color(0.5, 0.48, 0.5)
 		_quad(st, a + Vector3(0, d, 0), b + Vector3(0, d, 0), b, a, s[2], earth)

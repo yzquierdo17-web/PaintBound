@@ -173,7 +173,7 @@ const GOLD := Color(1.0, 0.78, 0.25)
 
 ## Chibi anime hero (see Actors.character for the builder).
 static func hero() -> Dictionary:
-	return Actors.character(Actors.ROOK)
+	return Actors.character(Actors.ROOK_PRISM if Session.flag("prism_outfit") else Actors.ROOK)
 
 
 ## Flat painting version of the hero (anime drawing), in the local XY plane facing +Z.
@@ -487,6 +487,22 @@ static func item_model(kind: String) -> Node3D:
 	return root
 
 
+## A Lost Hue: a little swirl of escaped colour.
+static func hue() -> Node3D:
+	var root := Node3D.new()
+	var cols := [Color(1, 0.35, 0.4), Color(1, 0.8, 0.25), Color(0.4, 0.9, 0.45), Color(0.35, 0.6, 1.0), Color(0.75, 0.45, 1.0)]
+	for i in cols.size():
+		var a := i * TAU / cols.size()
+		part(root, sphere(0.11, 8, 5), mat(cols[i], 1.5, false), Vector3(cos(a) * 0.22, sin(a * 2.0) * 0.06, sin(a) * 0.22))
+	part(root, sphere(0.12, 8, 5), mat(Color(1, 1, 1), 2.5, false), Vector3.ZERO)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.8, 1.0)
+	l.light_energy = 0.8
+	l.omni_range = 3.0
+	root.add_child(l)
+	return root
+
+
 static func moonstone() -> Node3D:
 	var root := Node3D.new()
 	part(root, sphere(0.45, 4, 2), mat(Color(0.55, 0.65, 1.0), 2.5, false), Vector3.ZERO)
@@ -522,3 +538,14 @@ static func flower_head() -> ArrayMesh:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(v)
 	return st.commit()
+
+
+
+## Recolour a freshly built enemy into an icy "frost" variant.
+static func frostify(node: Node) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var mt = mi.material_override
+		if mt is ShaderMaterial and mt.get_shader_parameter("albedo") is Color:
+			var c: Color = mt.get_shader_parameter("albedo")
+			var e: float = mt.get_shader_parameter("emission_strength")
+			mi.material_override = mat(c.lerp(Color(0.82, 0.92, 1.0), 0.6), e)

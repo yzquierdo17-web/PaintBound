@@ -38,6 +38,12 @@ func _physics_process(delta: float) -> void:
 			if d < 2.6 and cd <= 0.0:
 				st = St.WINDUP
 				st_t = 0.0
+			elif frosty and d > 4.5 and d < 11.0 and cd <= -1.5:
+				# yetis lob snowballs
+				cd = 1.5
+				var n := to / maxf(d, 0.01)
+				Bolt.fire(g, global_position + Vector3(0, 2.2, 0) + n * 1.0, n * 9.0, Color(0.97, 0.98, 1.0))
+				g.sfx.play("swing", 0.1)
 		St.WINDUP:
 			move_dir(Vector3.ZERO, 0.0, delta)
 			arm.rotation.x = lerp(arm.rotation.x, -2.6, 8.0 * delta)

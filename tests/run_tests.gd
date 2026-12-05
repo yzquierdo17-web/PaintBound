@@ -104,6 +104,14 @@ func can_step(a: Vector2i, b: Vector2i) -> bool:
 	return g.level_of(b) <= g.level_of(a)
 
 
+func get_nodes_in_group_count(grp: String) -> int:
+	return get_nodes_in_group_list(grp).size()
+
+
+func get_nodes_in_group_list(grp: String) -> Array:
+	return root.get_tree().get_nodes_in_group(grp)
+
+
 func wait_reload() -> void:
 	# go_to() reloads the scene; wait for the new Game instance
 	var old := g
@@ -126,7 +134,7 @@ func _run() -> void:
 
 	# ------------------------------------------------------------ field basics
 	await enter("field", Vector2i(9, 30))
-	check(g.level_id == "field" and g.player != null and g.npcs.size() == 13, "overworld loads with 13 villagers (%d)" % g.npcs.size())
+	check(g.level_id == "field" and g.player != null and g.npcs.size() == 14, "overworld loads with 14 villagers (%d)" % g.npcs.size())
 	check(g.grass_cells.size() > 50, "tall grass placed (%d tufts)" % g.grass_cells.size())
 	check(g.is_solid(Vector2i(40, 5)), "blight barrier blocks the crypt before the Sunstone")
 	# grass cutting
@@ -481,7 +489,11 @@ func _run() -> void:
 	check(g.player.invuln > 0.0, "rolling makes Rook briefly invulnerable")
 	await secs(0.5)
 	check(g.player.global_position.x - x0 > 2.5 and g.player.st == Player.St.NORMAL, "dodge roll covers ground (%.1f m)" % (g.player.global_position.x - x0))
-	# lock-on
+	# lock-on (clear wandering enemies so the wolf is the nearest)
+	for e in get_nodes_in_group_list("enemy"):
+		if e.global_position.distance_to(g.player.global_position) < 14.0:
+			e.queue_free()
+	await frames(1)
 	var wolf := Wolf.new()
 	g.add_child(wolf)
 	wolf.global_position = g.player.global_position + Vector3(4, 0, 0)
@@ -588,6 +600,153 @@ func _run() -> void:
 	g.menu._skip = true
 	await settle()
 	check(Session.flag("vaun_beaten") and Session.flag("ending"), "final ending played after Vaun")
+	# ------------------------------------------------------------ v0.5: Frostpeak batch
+	Session.set_flag("sunstone")
+	Session.set_flag("horse")
+	await enter("field", Vector2i(9, 30))
+	p = g.player
+	p.invuln = 0.0
+	check(g.raw_at(Vector2i(60, 3)) == ":", "the snow drift on the mountain pass clears after the Sunstone")
+	check(walk_reach(Vector2i(9, 30)).has(Vector2i(60, 3)), "mountain pass to Frostpeak reachable on foot")
+	var v5_lost := 0
+	for lid in ["keep", "field", "crypt", "spire", "peaks", "temple"]:
+		for row in LevelData.get_level(lid)["map"]:
+			v5_lost += row.count("`")
+	check(v5_lost == 30, "30 Lost Hues hidden across Canvasia (%d)" % v5_lost)
+	# shield block + parry
+	place(Vector2i(9, 30), Vector3.ZERO, Vector3(1, 0, 0))
+	await frames(2)
+	p.shielding = true
+	p.shield_t = 0.1
+	check(p.shield_check(p.global_position + Vector3(2, 0, 0)) == 2, "raising the shield just in time is a parry")
+	p.shield_t = 1.0
+	check(p.shield_check(p.global_position + Vector3(2, 0, 0)) == 1, "holding the shield blocks")
+	check(p.shield_check(p.global_position + Vector3(-2, 0, 0)) == 0, "the shield doesn't cover your back")
+	var hp_sh := p.hp
+	p.hurt(2, p.global_position + Vector3(2, 0, 0))
+	check(p.hp == hp_sh, "a blocked hit does no damage")
+	p.shielding = false
+	# horse
+	check(g.horse != null, "Dapple waits in the field once Hollis gives her to you")
+	g.call_horse()
+	await secs(0.5)
+	p.mount(g.horse)
+	await frames(3)
+	check(p.riding == g.horse, "mounted Dapple")
+	p.touch_vec = Vector2(1, 0)
+	var v5_x0 := p.global_position.x
+	await secs(0.6)
+	p.touch_vec = Vector2.ZERO
+	check(p.global_position.x - v5_x0 > 3.0 and g.horse.global_position.distance_to(p.global_position) < 1.5, "riding moves fast and the horse carries you (%.1fm)" % (p.global_position.x - v5_x0))
+	p.dismount()
+	await frames(2)
+	check(p.riding == null and p.st == Player.St.NORMAL, "got off the horse")
+	# v5_lost hues + Brushwick rewards
+	var v5_h0 := int(Session.data.get("hues", 0))
+	g.collect("hue")
+	check(int(Session.data.get("hues", 0)) == v5_h0 + 1, "picked up a Lost Hue")
+	# archery
+	Archery.start(g)
+	await frames(3)
+	var v5_arch: Archery = null
+	for n in g.get_children():
+		if n is Archery:
+			v5_arch = n
+	check(v5_arch != null and p.free_arrows, "Lyle's archery range started with free arrows")
+	await secs(2.5)
+	check(get_nodes_in_group_count("archery_target") > 0, "archery targets pop up")
+	v5_arch.queue_free()
+	p.free_arrows = false
+	await Story.archery_result(g, 27)
+	await settle()
+	check(Session.flag("archery_gold"), "a top archery score wins the heart piece")
+
+	# ------------------------------------------------------------ Frostpeak
+	await enter("peaks", Vector2i(20, 36))
+	p = g.player
+	p.invuln = 1000.0
+	check(g.theme == "snow" and g.has_node("Snow"), "Frostpeak is snowy")
+	var v5_pr := walk_reach(Vector2i(20, 36))
+	for spot in [[Vector2i(20, 7), "temple steps"], [Vector2i(28, 32), "Fjell's cabin"], [Vector2i(2, 2), "north-west summit"], [Vector2i(10, 33), "frozen lake"]]:
+		check(v5_pr.has(spot[0]), "Frostpeak reachable: " + spot[1])
+	check(not v5_pr.has(Vector2i(33, 20)), "the pond heart piece needs ice arrows")
+	var v5_frost := g.get_children().filter(func(e): return e.is_in_group("enemy") and "frosty" in e and e.frosty)
+	check(v5_frost.size() >= 8, "v5_frost enemies roam the mountain (%d)" % v5_frost.size())
+	g.freeze_water(Vector2i(32, 19))
+	check(g.is_floor(Vector2i(32, 19)), "an ice arrow freezes water into a walkable slab")
+	Arrow.fire(g, g.cell_center(Vector2i(30, 21)) + Vector3(0, 0.8, 0), Vector3(14, 0, 0), false, "ice")
+	await secs(0.4)
+	check(g.raw_at(Vector2i(31, 21)) == "!" or g.raw_at(Vector2i(30, 21)) == "!", "a real ice arrow froze the pond edge")
+
+	# ------------------------------------------------------------ Frostpeak Temple
+	await enter("temple", Vector2i(17, 36))
+	p = g.player
+	p.invuln = 1000.0
+	var v5_tr := walk_reach(Vector2i(17, 36))
+	check(v5_tr.has(Vector2i(17, 24)) and v5_tr.has(Vector2i(31, 28)), "temple hall and east wing open from the start")
+	check(not v5_tr.has(Vector2i(31, 12)) and not v5_tr.has(Vector2i(4, 24)) and not v5_tr.has(Vector2i(17, 12)), "mini-boss, west wing and north hall are locked")
+	# block on ice glides all the way to the switch
+	var v5_blk: Node = null
+	for b in get_nodes_in_group_list("block"):
+		if b.cell == Vector2i(31, 27):
+			v5_blk = b
+	check(v5_blk != null, "push block sits on the ice lane")
+	v5_blk._try_slide(Vector2i(0, -1))
+	await secs(3.0)
+	check(v5_blk.cell == Vector2i(31, 19), "the block slid across the ice onto the switch (%s)" % str(v5_blk.cell))
+	await secs(0.5)
+	check(g.raw_at(Vector2i(31, 17)) != "=", "the switch opened the mini-boss bars")
+	# Gelid
+	var v5_gel: Gelid = null
+	for n in g.get_children():
+		if n is Gelid:
+			v5_gel = n
+	check(v5_gel != null, "Gelid guards the mini-boss room")
+	v5_gel.wake()
+	await frames(2)
+	v5_gel.parried()
+	check(v5_gel.st == Gelid.St.STUN, "a parry staggers Gelid")
+	v5_gel.hp = 1
+	v5_gel.take_hit(1, Vector3.FORWARD)
+	await secs(1.0)
+	await settle()
+	check("fire_arrows" in Session.data["items"], "beating Gelid wins the fire arrows")
+	# braziers open the west wing
+	for n in get_nodes_in_group_list("brazier"):
+		if n.switch_id == "braz_w":
+			n.light()
+	await secs(0.5)
+	check(g.raw_at(Vector2i(8, 24)) != "=", "lighting both braziers opens the west wing")
+	var v5_ib: IceBlock = null
+	for n in get_nodes_in_group_list("iceblock"):
+		v5_ib = n
+		break
+	var v5_ibc: Vector2i = g.cell_of(v5_ib.global_position)
+	Arrow.fire(g, v5_ib.global_position + Vector3(-3, 0.8, 0), Vector3(14, 0, 0), false, "fire")
+	await secs(0.6)
+	check(not is_instance_valid(v5_ib) or v5_ib.is_queued_for_deletion() or g.is_floor(v5_ibc), "a fire arrow melts an ice block")
+	# Rimewyrm
+	await enter("temple", Vector2i(17, 7))
+	p = g.player
+	p.invuln = 1000.0
+	var v5_rw: Rimewyrm = g.boss
+	check(v5_rw != null and v5_rw.holes.size() == 4, "the Rimewyrm lurks under four ice holes")
+	v5_rw.wake()
+	v5_rw._go(Rimewyrm.St.CHARGE)
+	v5_rw.take_hit(1, Vector3.FORWARD)
+	check(v5_rw.hp == Rimewyrm.MAX_HP, "the sword can't hurt the Rimewyrm's armoured head")
+	v5_rw.fire_hit(Vector3.FORWARD)
+	check(v5_rw.st == Rimewyrm.St.STUN, "a fire arrow in its mouth brings the head down")
+	v5_rw.take_hit(1, Vector3.FORWARD)
+	check(v5_rw.hp == Rimewyrm.MAX_HP - 3, "a stunned Rimewyrm takes double sword damage")
+	v5_rw._damage(v5_rw.hp)
+	await secs(4.0)
+	await settle()
+	check(Session.flag("beat_temple"), "Rimewyrm defeated")
+	g.collect("prism")
+	await settle()
+	check(Session.flag("prism_blade"), "the Prism Blade is yours")
+
 	# music generated
 	await secs(1.0)
 	check(Music._cached("field"), "procedural music track rendered")
