@@ -1,0 +1,251 @@
+class_name LevelBuilder
+## Turns the ASCII grid into merged low-poly meshes (chunked so each chunk gets its
+## own torch lights on the Mobile renderer) plus wall collision.
+
+const CHUNK := 8
+
+
+static func build(g: Game) -> void:
+	var chunks := {}
+	var bodies := {}
+	var m := Models.world_mat()
+	var water_st := SurfaceTool.new()
+	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_water := false
+	for z in g.h:
+		for x in g.w:
+			var c := Vector2i(x, z)
+			var ck := Vector2i(x / CHUNK, z / CHUNK)
+			if not chunks.has(ck):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				chunks[ck] = st
+			var st: SurfaceTool = chunks[ck]
+			var ch := g.raw_at(c)
+			if Game.is_wallish(ch):
+				if _near_open(g, c):
+					_wall(g, st, c)
+					if not bodies.has(ck):
+						var b := StaticBody3D.new()
+						b.collision_layer = 1
+						b.collision_mask = 0
+						g.add_child(b)
+						bodies[ck] = b
+					var cs := CollisionShape3D.new()
+					var shape := BoxShape3D.new()
+					shape.size = Vector3(Game.S, 4.0, Game.S)
+					cs.shape = shape
+					cs.position = g.cell_center(c) + Vector3(0, 1.5, 0)
+					bodies[ck].add_child(cs)
+			elif ch == "p":
+				_pit(g, st, c, Game.PIT_DEPTH)
+			elif ch == "~" or ch == "%":
+				_pit(g, st, c, WATER_DEPTH)
+				_water_quad(water_st, c)
+				has_water = true
+			elif ch == "S":
+				_spring(st, c)
+				_water_quad(water_st, c, 0.04)
+				has_water = true
+			else:
+				_floor(g, st, c, ch)
+	for ck in chunks:
+		var st: SurfaceTool = chunks[ck]
+		var mesh := st.commit()
+		if mesh.get_surface_count() == 0:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = m
+		g.add_child(mi)
+	if has_water:
+		var wm := ShaderMaterial.new()
+		wm.shader = preload("res://shaders/water.gdshader")
+		if g.theme == "crypt":
+			wm.set_shader_parameter("deep", Color(0.08, 0.32, 0.38, 0.85))
+			wm.set_shader_parameter("foam", Color(0.5, 0.9, 0.85, 1.0))
+		var wmi := MeshInstance3D.new()
+		wmi.mesh = water_st.commit()
+		wmi.material_override = wm
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.add_child(wmi)
+
+
+const WATER_DEPTH := 1.2
+
+
+static func _water_quad(st: SurfaceTool, c: Vector2i, y := -0.28) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	_quad(st, Vector3(x0, y, z0), Vector3(x0 + Game.S, y, z0), Vector3(x0 + Game.S, y, z0 + Game.S), Vector3(x0, y, z0 + Game.S), Vector3.UP, Color.WHITE)
+
+
+static func _near_open(g: Game, c: Vector2i) -> bool:
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if not Game.is_wallish(g.raw_at(c + Vector2i(dx, dz))):
+				return true
+	return false
+
+
+## Palette per level theme: [floor a, floor b, grout, wall side, wall base, wall top]
+static func palette(theme: String) -> Array:
+	match theme:
+		"crypt":
+			return [Color(0.27, 0.35, 0.37), Color(0.24, 0.31, 0.33), Color(0.18, 0.24, 0.26), Color(0.3, 0.42, 0.48), Color(0.17, 0.24, 0.3), Color(0.2, 0.28, 0.33)]
+		"field":
+			return [Color(0.42, 0.68, 0.32), Color(0.39, 0.64, 0.3), Color(0.39, 0.64, 0.3), Color(0.58, 0.47, 0.36), Color(0.42, 0.33, 0.25), Color(0.38, 0.62, 0.3)]
+	return [Color(0.5, 0.46, 0.41), Color(0.44, 0.4, 0.37), Color(0.3, 0.28, 0.27), Color(0.42, 0.38, 0.47), Color(0.3, 0.27, 0.34), Color(0.3, 0.27, 0.36)]
+
+
+static func _hash(c: Vector2i) -> float:
+	var n := (c.x * 73856093) ^ (c.y * 19349663)
+	return float(abs(n) % 1000) / 1000.0
+
+
+static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	var pal := palette(g.theme)
+	var checker := (c.x + c.y) % 2 == 0
+	var v := (_hash(c) - 0.5) * 0.08
+	if ch == ";":
+		# cobblestones: four rounded-looking stones per cell
+		_box_top(st, Vector3(x0, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0 + Game.S), Color(0.27, 0.25, 0.27))
+		for sx in 2:
+			for sz in 2:
+				var o := Vector3(x0 + sx + ((sz % 2) * 0.25), 0.0, z0 + sz)
+				var cv := (_hash(c * 3 + Vector2i(sx, sz)) - 0.5) * 0.12
+				_box_top(st, o + Vector3(0.06, 0, 0.06), o + Vector3(0.94 - (sz % 2) * 0.25, 0, 0.94), Color(0.52, 0.5, 0.49).lightened(cv))
+		return
+	if ch == ":":
+		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), Color(0.76, 0.63, 0.43).lightened(v))
+		return
+	if ch == "_":
+		for i in 5:
+			var pz := z0 + i * 0.4
+			_box_top(st, Vector3(x0, 0.02, pz + 0.02), Vector3(x0 + Game.S, 0.02, pz + 0.38), Color(0.62, 0.43, 0.26).lightened(v + (i % 2) * 0.04))
+		for side in [0.0, Game.S - 0.12]:
+			_box_top(st, Vector3(x0, 0.4, z0 + side), Vector3(x0 + Game.S, 0.4, z0 + side + 0.12), Color(0.45, 0.3, 0.18))
+		return
+	if g.theme == "field":
+		var col: Color = (pal[0] if checker else pal[1]).lightened(v)
+		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), col)
+		return
+	var base: Color = (pal[0] if checker else pal[1]).lightened(v)
+	var i := 0.06
+	_quad(st, Vector3(x0, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0 + Game.S), Vector3(x0, -0.02, z0 + Game.S), Vector3.UP, pal[2])
+	_box_top(st, Vector3(x0 + i, 0.0, z0 + i), Vector3(x0 + Game.S - i, 0.0, z0 + Game.S - i), base)
+
+
+static func _spring(st: SurfaceTool, c: Vector2i) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	_box_top(st, Vector3(x0, -0.01, z0), Vector3(x0 + Game.S, -0.01, z0 + Game.S), Color(0.55, 0.85, 0.95).lightened((_hash(c) - 0.5) * 0.1))
+
+
+static func _box_top(st: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
+	_quad(st, Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.UP, col)
+
+
+static func _wall(g: Game, st: SurfaceTool, c: Vector2i) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	var x1 := x0 + Game.S
+	var z1 := z0 + Game.S
+	var hgt := Game.WALL_H
+	var v := (_hash(c) - 0.5) * 0.1
+	var pal := palette(g.theme)
+	var house := g.raw_at(c) == "H"
+	var side: Color = (Color(0.9, 0.84, 0.72) if house else pal[3]).lightened(v)
+	var base: Color = Color(0.45, 0.3, 0.18) if house else pal[4]
+	var top: Color = (Color(0.62, 0.24, 0.22) if house else pal[5]).lightened(v)
+	if house:
+		hgt = 2.1
+	_quad(st, Vector3(x0, hgt, z0), Vector3(x1, hgt, z0), Vector3(x1, hgt, z1), Vector3(x0, hgt, z1), Vector3.UP, top)
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
+	for d in dirs:
+		if Game.is_wallish(g.raw_at(c + d)):
+			continue
+		var n := Vector3(d.x, 0, d.y)
+		var a: Vector3
+		var b: Vector3
+		if d == Vector2i(0, 1):
+			a = Vector3(x0, 0, z1); b = Vector3(x1, 0, z1)
+		elif d == Vector2i(0, -1):
+			a = Vector3(x1, 0, z0); b = Vector3(x0, 0, z0)
+		elif d == Vector2i(1, 0):
+			a = Vector3(x1, 0, z1); b = Vector3(x1, 0, z0)
+		else:
+			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z1)
+		var nb := g.raw_at(c + d)
+		var bot := -Game.PIT_DEPTH if nb == "p" else (-WATER_DEPTH if nb == "~" or nb == "%" else 0.0)
+		var y1 := 0.28
+		_quad(st, a + Vector3(0, bot, 0), b + Vector3(0, bot, 0), b + Vector3(0, y1, 0), a + Vector3(0, y1, 0), n, base)
+		# stone courses: two bands with a thin dark line
+		_quad(st, a + Vector3(0, y1, 0), b + Vector3(0, y1, 0), b + Vector3(0, 0.7, 0), a + Vector3(0, 0.7, 0), n, side)
+		_quad(st, a + Vector3(0, 0.7, 0), b + Vector3(0, 0.7, 0), b + Vector3(0, 0.75, 0), a + Vector3(0, 0.75, 0), n, side.darkened(0.3))
+		_quad(st, a + Vector3(0, 0.75, 0), b + Vector3(0, 0.75, 0), b + Vector3(0, hgt, 0), a + Vector3(0, hgt, 0), n, side.lightened(0.05))
+		if house and d == Vector2i(0, 1) and (c.x % 2 == 0):
+			# a little window on the street side
+			var mid := (a + b) * 0.5 + n * 0.02
+			var t := (b - a).normalized()
+			_quad(st, mid - t * 0.4 + Vector3(0, 0.95, 0), mid + t * 0.4 + Vector3(0, 0.95, 0), mid + t * 0.4 + Vector3(0, 1.6, 0), mid - t * 0.4 + Vector3(0, 1.6, 0), n, Color(0.45, 0.3, 0.18))
+			_quad(st, mid - t * 0.32 + Vector3(0, 1.02, 0) + n * 0.01, mid + t * 0.32 + Vector3(0, 1.02, 0) + n * 0.01, mid + t * 0.32 + Vector3(0, 1.53, 0) + n * 0.01, mid - t * 0.32 + Vector3(0, 1.53, 0) + n * 0.01, n, Color(1.0, 0.85, 0.45) if g.L["outdoor"] else Color(0.4, 0.6, 0.9))
+
+
+static func _pit(g: Game, st: SurfaceTool, c: Vector2i, depth: float) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	var x1 := x0 + Game.S
+	var z1 := z0 + Game.S
+	var d := -depth
+	var water := g.raw_at(c) == "~" or g.raw_at(c) == "%"
+	_quad(st, Vector3(x0, d, z0), Vector3(x1, d, z0), Vector3(x1, d, z1), Vector3(x0, d, z1), Vector3.UP, Color(0.18, 0.3, 0.35) if water else Color(0.03, 0.02, 0.05))
+	# inner pit walls facing into the pit where the neighbour is floor
+	var sides := {
+		Vector2i(0, -1): [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(0, 0, 1)],
+		Vector2i(0, 1): [Vector3(x1, 0, z1), Vector3(x0, 0, z1), Vector3(0, 0, -1)],
+		Vector2i(-1, 0): [Vector3(x0, 0, z1), Vector3(x0, 0, z0), Vector3(1, 0, 0)],
+		Vector2i(1, 0): [Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(-1, 0, 0)],
+	}
+	for dir in sides:
+		var nb := g.raw_at(c + dir)
+		if nb == "p" or nb == "~" or nb == "%" or Game.is_wallish(nb):
+			continue
+		var s: Array = sides[dir]
+		var a: Vector3 = s[0]
+		var b: Vector3 = s[1]
+		var earth := Color(0.45, 0.33, 0.24) if g.theme == "field" else Color(0.2, 0.17, 0.22)
+		if g.raw_at(c) == "%":
+			earth = Color(0.5, 0.48, 0.5)
+		_quad(st, a + Vector3(0, d, 0), b + Vector3(0, d, 0), b, a, s[2], earth)
+		_quad(st, a + Vector3(0, -0.15, 0), b + Vector3(0, -0.15, 0), b, a, s[2], earth.lightened(0.25))
+
+
+## Adds a quad with a flat normal; fixes winding so it is front-facing along `n`.
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color) -> void:
+	var cr := (b - a).cross(c - a)
+	if cr.dot(n) > 0.0:
+		# Godot treats clockwise (seen from the front) as front-facing
+		var t := b
+		b = d
+		d = t
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(b)
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(c)
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(c)
+	st.set_normal(n)
+	st.set_color(col)
+	st.add_vertex(d)
