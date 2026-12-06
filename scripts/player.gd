@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## grapple brush) and the wall-merge mode: the hero becomes a flat painting on a wall
 ## face and slides along it, over pits and around corners, until the paint runs out.
 
-enum St { NORMAL, ATTACK, MERGED, HURT, FALL, DEAD, CHARGE, SPIN, GRAPPLE, BOW, HOLD, ROLL }
+enum St { NORMAL, ATTACK, MERGED, HURT, FALL, DEAD, CHARGE, SPIN, GRAPPLE, BOW, HOLD, ROLL, HAMMER }
 
 const SPEED := 6.0
 const MERGE_SPEED := 5.5
@@ -38,6 +38,10 @@ var riding: Horse = null
 var carrots := 3.0
 var dash_t := 0.0
 var free_arrows := false      # archery minigame
+var combo := 0                 # 0, 1, 2 = third hit is the finisher
+var _combo_q := false
+var _combo_gap := 0.0
+var lunge := 0.0               # forward burst on finishers, roll-slashes and Ink Strikes
 var _bonked := {}
 const ROLL_TIME := 0.38
 const ROLL_SPEED := 10.5
@@ -101,11 +105,11 @@ func _ready() -> void:
 	rig = Models.hero()
 	model = rig["root"]
 	_base_scale = model.scale
+	body = rig["body"]
+	sword = rig["sword"]
 	if Session.flag("prism_blade"):
 		for mi in sword.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = Models.mat(Color(0.85, 0.6, 1.0), 2.0)
-	body = rig["body"]
-	sword = rig["sword"]
 	add_child(model)
 	_sword_idle()
 	painting = Models.hero_painting()
@@ -141,6 +145,8 @@ func _physics_process(delta: float) -> void:
 		return
 	st_t += delta
 	invuln = max(0.0, invuln - delta)
+	if st != St.ATTACK:
+		_combo_gap = maxf(0.0, _combo_gap - delta)
 	if st != St.MERGED:
 		energy = min(paint_max, energy + MERGE_REGEN * delta)
 	match st:
@@ -162,6 +168,8 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector3.ZERO
 		St.ROLL:
 			_roll(delta)
+		St.HAMMER:
+			_hammer(delta)
 		St.MERGED:
 			_merged(delta)
 		St.HURT:
@@ -304,11 +312,18 @@ func _check_pit() -> bool:
 
 
 # ------------------------------------------------------------------ sword
-func _start_attack() -> void:
+func _start_attack(step := -1) -> void:
+	if step < 0:
+		# chain into the next hit if we just finished one
+		step = (combo + 1) % 3 if _combo_gap > 0.0 else 0
+	combo = step
+	_combo_q = false
 	st = St.ATTACK
 	st_t = 0.0
 	_hit_set.clear()
-	g.sfx.play("swing", 0.15)
+	g.sfx.play("swing", 0.15 if combo < 2 else 0.05, 0.0 if combo < 2 else 2.0)
+	if combo == 2:
+		lunge = maxf(lunge, 7.5)
 	# snap to the stick direction for responsive aiming
 	var mv := get_move()
 	if target and is_instance_valid(target):
@@ -318,12 +333,27 @@ func _start_attack() -> void:
 	model.rotation.y = atan2(facing.x, facing.z)
 
 
+func attack_time() -> float:
+	return ATTACK_TIME * (1.35 if combo == 2 else 1.0)
+
+
 func _attack(delta: float) -> void:
-	var k: float = clamp(st_t / ATTACK_TIME, 0.0, 1.0)
-	sword.rotation = Vector3(0.15, lerp(-1.7, 1.7, ease(k, 0.5)), 0)
-	velocity = facing * (3.0 * (1.0 - k)) + knock
+	var at := attack_time()
+	var k: float = clamp(st_t / at, 0.0, 1.0)
+	match combo:
+		0:
+			sword.rotation = Vector3(0.15, lerp(-1.7, 1.7, ease(k, 0.5)), 0)
+		1:
+			sword.rotation = Vector3(0.15, lerp(1.7, -1.7, ease(k, 0.5)), 0)
+		_:
+			# finisher: a wide leaping sweep
+			sword.rotation = Vector3(0.35, lerp(-2.4, 2.4, ease(k, 0.4)), 0)
+			body.position.y = sin(k * PI) * 0.35
+	velocity = facing * (3.0 * (1.0 - k) + lunge * (1.0 - k)) + knock
 	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
 	move_and_slide()
+	if Input.is_action_just_pressed("attack") and st_t > 0.06 and combo < 2:
+		_combo_q = true
 	if k < 0.85:
 		for n in get_tree().get_nodes_in_group("hittable"):
 			if _hit_set.has(n) or not is_instance_valid(n):
@@ -339,8 +369,16 @@ func _attack(delta: float) -> void:
 					g.hitstop(0.05)
 		if st_t < delta * 1.5:
 			g.cut_grass(global_position + facing * 1.3, 0.9)
-	if st_t >= ATTACK_TIME:
+	if st_t >= at:
 		_sword_idle()
+		body.position.y = 0.0
+		lunge = 0.0
+		_combo_gap = 0.32
+		if _combo_q and combo < 2:
+			_start_attack(combo + 1)
+			return
+		if combo == 2:
+			_combo_gap = 0.0
 		if Input.is_action_pressed("attack"):
 			st = St.CHARGE
 			st_t = 0.0
@@ -403,6 +441,89 @@ func _spin(delta: float) -> void:
 		_sword_idle()
 
 
+var _hammer_mesh: Node3D
+var _hammer_done := false
+
+
+func _hammer_model() -> Node3D:
+	if _hammer_mesh == null:
+		_hammer_mesh = Node3D.new()
+		rig["arm_r"].add_child(_hammer_mesh)
+		_hammer_mesh.position = Vector3(0, -0.45, 0)
+		Models.part(_hammer_mesh, Models.box(Vector3(0.08, 0.8, 0.08)), Models.mat(Color(0.5, 0.33, 0.2)), Vector3(0, -0.3, 0))
+		Models.part(_hammer_mesh, Models.box(Vector3(0.5, 0.3, 0.3)), Models.mat(Color(0.45, 0.45, 0.52)), Vector3(0, -0.7, 0))
+		Models.part(_hammer_mesh, Models.box(Vector3(0.52, 0.08, 0.32)), Models.mat(Color(1.0, 0.55, 0.2), 1.0), Vector3(0, -0.7, 0))
+	return _hammer_mesh
+
+
+## Forge Hammer: a heavy overhead pound. The shockwave stuns enemies, flips shelled
+## ones, breaks rocks and knocks down wooden pegs.
+func _hammer(delta: float) -> void:
+	velocity = knock
+	knock = knock.move_toward(Vector3.ZERO, 40.0 * delta)
+	move_and_slide()
+	var arm: Node3D = rig["arm_r"]
+	if st_t < 0.24:
+		arm.rotation = Vector3(lerp(-1.0, -3.0, st_t / 0.24), 0, -0.1)
+	else:
+		arm.rotation = Vector3(lerp(arm.rotation.x, -1.2, 30.0 * delta), 0, -0.1)
+	if st_t >= 0.24 and not _hammer_done:
+		_hammer_done = true
+		pound(global_position + facing * 1.4)
+	if st_t >= 0.55:
+		st = St.NORMAL
+		_hammer_model().visible = false
+		sword.visible = true
+
+
+func pound(at: Vector3) -> void:
+	at.y = g.ground_y(at)
+	g.add_shake(0.35)
+	g.rumble(0.6, 0.9, 0.2)
+	g.sfx.play("slam", 0.05)
+	Fx.ring(g, at, Color(1.0, 0.75, 0.4, 1.0), 2.2, 0.3)
+	Fx.burst(g, at + Vector3(0, 0.2, 0), Color(0.7, 0.6, 0.5), 14, 5.0, 0.14)
+	for n in get_tree().get_nodes_in_group("hittable"):
+		if not is_instance_valid(n) or n == self:
+			continue
+		var to: Vector3 = n.global_position - at
+		to.y = 0.0
+		var hr: float = n.get("hit_radius") if n.get("hit_radius") != null else 0.5
+		if to.length() > 1.8 + hr:
+			continue
+		var d := to.normalized() if to.length() > 0.01 else facing
+		if n.has_method("hammer_hit"):
+			n.hammer_hit(d)
+		elif n.has_method("blast_hit"):
+			n.blast_hit(d)
+		else:
+			n.take_hit(2, d)
+		if is_instance_valid(n) and n.has_method("stun") and n.is_in_group("enemy"):
+			n.stun(1.2)
+		if n.is_in_group("enemy"):
+			g.hitstop(0.07)
+	for rk in get_tree().get_nodes_in_group("rock"):
+		if rk.global_position.distance_to(at) < 1.8:
+			rk.crumble()
+	for pg in get_tree().get_nodes_in_group("peg"):
+		if Vector3(pg.global_position.x, 0, pg.global_position.z).distance_to(Vector3(at.x, 0, at.z)) < 1.4:
+			pg.pound()
+	g.cut_grass(at, 1.2)
+
+
+## Hit feedback: freeze-frame, shake, sparks, controller rumble. Finishers hit harder.
+func _impact(n: Node3D, big: bool) -> void:
+	g.hitstop(0.09 if big else 0.05)
+	g.add_shake(0.22 if big else 0.08)
+	g.rumble(0.3, 0.6 if big else 0.2, 0.12)
+	var at := n.global_position.lerp(global_position, 0.35) + Vector3(0, 0.9, 0)
+	Fx.burst(g, at, Color(1.0, 0.95, 0.7), 8 if big else 5, 5.0, 0.07)
+	if big:
+		Fx.ring(g, n.global_position + Vector3(0, 0.3, 0), Color(1.0, 0.9, 0.6, 1.0), 1.6, 0.2)
+		if "knock" in n:
+			n.knock *= 1.6
+
+
 func is_spinning() -> bool:
 	return st == St.SPIN
 
@@ -441,6 +562,21 @@ func use_item() -> void:
 			st_t = 0.0
 		"whistle":
 			g.call_horse()
+		"ring":
+			if not get_tree().get_nodes_in_group("paint_ring").is_empty():
+				return
+			_aim()
+			PaintRing.throw(g, global_position + Vector3(0, 0.9, 0) + facing * 0.6, facing)
+			g.sfx.play("swing", 0.0, 2.0)
+			st = St.BOW
+			st_t = 0.0
+		"hammer":
+			_aim()
+			st = St.HAMMER
+			st_t = 0.0
+			_hammer_done = false
+			sword.visible = false
+			_hammer_model().visible = true
 		"bombs":
 			if int(Session.data["bombs"]) <= 0:
 				g.hud.toast("Out of ink bombs! Brushwick sells more.", 1.5)
@@ -696,6 +832,13 @@ func _roll(delta: float) -> void:
 	move_and_slide()
 	if int(st_t * 30.0) % 3 == 0:
 		Fx.burst(g, global_position + Vector3(0, 0.1, 0), Color(0.8, 0.75, 0.65), 1, 1.0, 0.1)
+	if Input.is_action_just_pressed("attack") and st_t > 0.08:
+		# roll-slash: come out of the roll with a lunging finisher
+		body.rotation.x = 0.0
+		facing = roll_dir
+		lunge = 10.0
+		_start_attack(2)
+		return
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i).get_collider()
 		if col is Prop and (col.kind == "tree" or col.kind == "pine") and not _bonked.has(col):
@@ -813,6 +956,20 @@ func _merged(delta: float) -> void:
 	_place_on_wall(delta)
 	if Input.is_action_just_pressed("merge") and st_t > 0.15:
 		_unmerge(false)
+	elif Input.is_action_just_pressed("attack") and st_t > 0.15 and Session.flag("ink_strike"):
+		ink_strike()
+
+
+## Ink Strike: burst out of the wall in a spray of paint and slash whatever is in front.
+func ink_strike() -> void:
+	_unmerge(false)
+	if st != St.NORMAL:
+		return
+	lunge = 12.0
+	_start_attack(2)
+	g.sfx.play("merge_out", 0.0, 2.0)
+	Fx.ring(g, global_position + Vector3(0, 0.6, 0), Color(0.72, 0.45, 1.0, 1.0), 2.0, 0.25)
+	Fx.burst(g, global_position + Vector3(0, 0.9, 0), Color(0.72, 0.45, 1.0), 16, 6.0, 0.1)
 
 
 ## Moves `dist` metres along the wall track, turning at corners. Returns false if blocked.

@@ -40,6 +40,7 @@ static func drop_random(gm: Game, pos: Vector3) -> void:
 
 
 func _ready() -> void:
+	add_to_group("pickup")
 	match kind:
 		"heart":
 			model = Models.heart()
@@ -71,6 +72,16 @@ func _ready() -> void:
 		"prism":
 			model = Models.hue()
 			model.scale = Vector3.ONE * 2.0
+		"heart_piece":
+			model = Models.heart()
+			model.scale = Vector3(1.3, 1.3, 0.6)
+		"ochre", "crimson":
+			model = Node3D.new()
+			var col := Color(0.95, 0.68, 0.25) if kind == "ochre" else Color(0.9, 0.15, 0.2)
+			Models.part(model, Models.cyl(0.3, 0.36, 0.5, 10), Models.mat(Color(0.9, 0.9, 0.95, 1.0), 0.2), Vector3(0, 0, 0))
+			Models.part(model, Models.sphere(0.32, 10, 6), Models.mat(col, 2.0, false), Vector3(0, 0.25, 0))
+			Models.part(model, Models.cyl(0.12, 0.12, 0.2, 8), Models.mat(Color(0.5, 0.35, 0.2)), Vector3(0, 0.45, 0))
+			model.scale = Vector3.ONE * 1.8
 		_:
 			model = Models.sunstone()
 	add_child(model)
@@ -80,7 +91,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_delay -= delta
-	var big := kind in ["sunstone", "moonstone", "heart_container"]
+	var big := kind in ["sunstone", "moonstone", "heart_container", "ochre", "crimson"]
 	if kind == "hue":
 		model.rotation.x += delta * 1.3
 	model.position.y = 0.7 + sin(_t * 3.0) * 0.12 + (0.6 if big else 0.0)

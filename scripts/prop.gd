@@ -98,6 +98,9 @@ var hit_radius := 0.8
 
 func _tree() -> void:
 	var r := randf_range(0.9, 1.15)
+	if Game.inst.theme == "sand":
+		_cactus(r)
+		return
 	if randf() < 0.25:
 		_cherry(r)
 		return
@@ -234,8 +237,35 @@ func _crystal() -> void:
 	Models.spike(self, Vector3.ZERO, Vector3.UP, 0.3, 2.0, Models.mat(Color(0.8, 0.95, 1.0), 1.2))
 
 
+func _cactus(r: float) -> void:
+	var green := Models.mat(Color(0.35, 0.6, 0.35).lerp(Color(0.45, 0.68, 0.38), randf()))
+	Models.part(self, Models.capsule(0.32 * r, 2.4 * r), green, Vector3(0, 1.2 * r, 0))
+	for sx in [-1, 1]:
+		if randf() < 0.8:
+			var hgt := randf_range(0.9, 1.5) * r
+			Models.part(self, Models.capsule(0.18 * r, 0.6 * r), green, Vector3(0.35 * sx * r, hgt, 0), Vector3(0, 0, PI / 2))
+			Models.part(self, Models.capsule(0.18 * r, 0.8 * r), green, Vector3(0.62 * sx * r, hgt + 0.35 * r, 0))
+	if randf() < 0.4:
+		Models.part(self, Models.sphere(0.12, 8, 5), Models.mat(Color(1.0, 0.45, 0.6), 0.4), Vector3(0, 2.45 * r, 0))
+	rotation.y = randf() * TAU
+
+
+func _palm(r: float) -> void:
+	var trunk := Models.mat(Color(0.62, 0.45, 0.28))
+	for i in 5:
+		Models.part(self, Models.cyl(0.16, 0.2, 0.62, 7), trunk, Vector3(i * 0.08, 0.3 + i * 0.58, 0), Vector3(0, 0, -0.08))
+	var leaf := Models.mat(Color(0.3, 0.6, 0.3))
+	for i in 6:
+		var a := TAU * i / 6.0
+		Models.part(self, Models.box(Vector3(0.35, 0.05, 1.5)), leaf, Vector3(0.4 + cos(a) * 0.6, 3.1 * r, sin(a) * 0.6), Vector3(0.35, -a + PI / 2, 0))
+	rotation.y = randf() * TAU
+
+
 func _pine() -> void:
 	var r := randf_range(0.85, 1.2)
+	if Game.inst.theme == "sand":
+		_palm(r)
+		return
 	if Game.inst.theme == "snow":
 		Models.part(self, Models.cyl(0.14, 0.2, 0.8, 8), Models.mat(Color(0.42, 0.28, 0.18)), Vector3(0, 0.4, 0))
 		var gs := Color(0.18, 0.4, 0.35)

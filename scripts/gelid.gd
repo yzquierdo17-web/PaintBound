@@ -7,6 +7,8 @@ enum St { SLEEP, WALK, WINDUP, SLASH, RECOVER, STUN, THROW }
 
 const MAX_HP := 12
 
+var copy := false        # a painted echo in the Hall of Frames
+
 var rig: Dictionary
 var st := St.SLEEP
 var st_t := 0.0
@@ -22,7 +24,11 @@ func _ready() -> void:
 	model = rig["root"]
 	add_child(model)
 	model.scale = Vector3.ONE * 1.9
-	Models.frostify(model)
+	if copy:
+		hp = 8
+		Models.tint(model, Color(0.6, 0.4, 0.9), 0.55)
+	else:
+		Models.frostify(model)
 	blade = rig["sword"]
 	Models.part(blade, Models.box(Vector3(0.18, 0.1, 1.4)), Models.mat(Color(0.6, 0.9, 1.0), 1.5), Vector3(0, 0, 0.7))
 	remove_from_group("enemy")
@@ -33,9 +39,14 @@ func wake() -> void:
 		return
 	add_to_group("enemy")
 	st = St.WALK
-	g.hud.set_boss(hp, MAX_HP, "GELID, THE FROST KNIGHT")
+	g.hud.set_boss(hp, MAX_HP, _title())
 	g.sfx.play("clang", 0.0)
-	g.music.play_track("boss")
+	if not copy:
+		g.music.play_track("boss")
+
+
+func _title() -> String:
+	return "ECHO OF GELID" if copy else "GELID, THE FROST KNIGHT"
 
 
 func _go(s: St) -> void:
@@ -62,6 +73,7 @@ func _physics_process(delta: float) -> void:
 			move_dir(facing, 2.0, delta)
 			if d < 3.0 and st_t > 0.8:
 				_go(St.WINDUP)
+				telegraph(3.0)
 			elif d > 7.0 and st_t > 2.5:
 				_go(St.THROW)
 		St.WINDUP:
@@ -122,13 +134,13 @@ func take_hit(dmg: int, dir: Vector3) -> void:
 		return
 	super.take_hit(dmg * (2 if st == St.STUN else 1), dir)
 	knock *= 0.15
-	g.hud.set_boss(max(hp, 0), MAX_HP, "GELID, THE FROST KNIGHT")
+	g.hud.set_boss(max(hp, 0), MAX_HP, _title())
 
 
 func fire_hit(dir: Vector3) -> void:
 	super.take_hit(2, dir)
 	knock *= 0.1
-	g.hud.set_boss(max(hp, 0), MAX_HP, "GELID, THE FROST KNIGHT")
+	g.hud.set_boss(max(hp, 0), MAX_HP, _title())
 
 
 func stun(_t: float) -> void:
@@ -139,6 +151,9 @@ func die() -> void:
 	g.hud.set_boss(0, 0, "")
 	Fx.burst(g, global_position + Vector3(0, 1.5, 0), Color(0.7, 0.9, 1.0), 30, 6.0, 0.2)
 	g.sfx.play("break", 0.0)
+	if copy:
+		queue_free()
+		return
 	g.music.play_track(g.L["music"])
 	Story.gelid_defeated(g, global_position)
 	queue_free()

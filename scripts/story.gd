@@ -10,6 +10,8 @@ class_name Story
 
 
 static func on_level_start(g: Game) -> void:
+	if await Story2.on_level_start(g):
+		return
 	if g.level_id == "field" and not Session.flag("intro"):
 		await _intro(g)
 	elif g.level_id == "field" and Session.flag("vaun_beaten") and not Session.flag("ending"):
@@ -157,6 +159,14 @@ static func talk(g: Game, n: Npc) -> void:
 			await _hollis(g)
 		"lyle":
 			await _lyle(g)
+		"moss":
+			await Story2.moss(g)
+		"omar":
+			await g.dialogue.say(_omar_lines())
+		"kestrel":
+			await g.dialogue.say([["kestrel", "Rookery's got a bakery again. Tam eats there every day. ...Thanks, Rook."]])
+		"curator":
+			await g.dialogue.say([["curator", "..."]])
 		"yuki":
 			await g.dialogue.say([["yuki", "You came up the mountain pass? Cool! Watch out for the yetis, they throw snowballs. Hold RT to block them!"], ["yuki", "Fjell says only fire can melt temple ice. I bet it's somewhere inside."]])
 		"fjell":
@@ -182,7 +192,25 @@ static func talk(g: Game, n: Npc) -> void:
 	Session.save()
 
 
+static func _omar_lines() -> Array:
+	if Session.flag("beat_forge"):
+		return [["omar", "You beat the forge golem?! I'm putting that on a souvenir mug. 'I Survived Anvilos.' Twenty paint drops. Okay, for you, nineteen."]]
+	if Session.flag("ochre"):
+		return [["omar", "The Cinder Forge is past the lava river. The crystal on the far bank opens its gate. Just throw something at it! I usually throw my lunch."]]
+	return [
+		["omar", "Welcome, welcome, to the Ashen Dunes! I am Omar, the finest desert guide in Canvasia. Also the only one."],
+		["omar", "Tip number one: sand gets EVERYWHERE. Tip number two: scorpions block swords with their claws. Hit them from the side or flip them."],
+		["omar", "Tip number three: the Sandscar Ruins are west. Tip number four costs extra."],
+	]
+
+
 static func _mira_lines() -> Array:
+	if Session.flag("finale"):
+		return [["mira", "Brushwick says I'm 'almost' as good as you now. ALMOST. I'm going to frame that word and throw it in the lake."]]
+	if Session.flag("dash_confessed") and not Session.flag("curator_beaten"):
+		return [["mira", "Dash is delivering my mail for free. He's also sweeping my porch. And he cried a bit. We're... okay."], ["mira", "Go. Get Brushwick back. I'll guard his frame."]]
+	if Session.flag("vaun_join") and not Session.flag("curator_beaten"):
+		return [["mira", "I'm guarding Brushwick's frame. Someone keeps trying to hang a hat on it. It's Tibbs."], ["mira", "Watch Vaun for me, okay? ...And watch your back."]]
 	if Session.flag("vaun_beaten"):
 		return [["mira", "You beat Vaun AND got him to pick up a brush again? Fine. You're officially a painter, Rook."], ["mira", "...Rival painter. Don't forget the rival part."]]
 	if Session.flag("stolen"):
@@ -207,6 +235,8 @@ static func _mira_lines() -> Array:
 
 
 static func _tibbs_lines() -> Array:
+	if Session.flag("brushwick_framed"):
+		return [["tibbs", "Mr. Brushwick is a PAINTING now! I asked if I could hang my hat on him. He said no. Then he said yes. Then no again."]]
 	if Session.flag("moonstone"):
 		return [["tibbs", "You did it, Rook! When I grow up I'm gonna merge into walls too!"]]
 	if Session.has_item("bombs"):
@@ -233,6 +263,10 @@ static func _sable_lines(g: Game) -> Array:
 
 
 static func _dash_lines() -> Array:
+	if Session.flag("finale"):
+		return [["dash", "Dash, Canvasia Post! Now delivering ONLY good news. And Mira's mail. Forever, apparently."]]
+	if Session.flag("dash_confessed"):
+		return [["dash", "I'm running laps around the village to clear my head. Lap two hundred and six. I feel a LITTLE better."]]
 	if Session.flag("stolen") and not Session.flag("vaun_beaten"):
 		return [["dash", "Mail's late today. Hard to find houses when they're all the same shade of gray!"]]
 	return [["dash", "Dash, Canvasia Post! Fastest legs in the village. Well, second fastest since you showed up."]]
@@ -267,10 +301,18 @@ static func hint(g: Game) -> void:
 		t = "Mira is held in the Tidewater Crypt, north-east past the river. The GRAPPLE BRUSH waits in its west gallery."
 	elif not Session.flag("vaun_beaten"):
 		t = "The Gray Spire stands on the eastern hill. Push the blocks onto both switches, clear the arena, and merge along the tower wall for the Boss Key."
+	elif not Session.flag("act2"):
+		t = "Visit the village after the celebration. Something stirs..."
+	elif not Session.flag("ochre"):
+		t = "The Ashen Dunes lie past the old sandstorm, south of Mirror Lake. The OCHRE PIGMENT sleeps in the Sandscar Ruins to the west. Flip Scarabrass with a ring when it rears up."
+	elif not Session.flag("crimson"):
+		t = "The CINDER FORGE smoulders east of the dunes, across a lava river. Hit the crystal on the far bank with the Paint Ring. Hammer the golem's white-hot foot."
+	elif not Session.flag("curator_beaten"):
+		t = "The SUNKEN GALLERY lies under the Mirror Lake bridge. Knock back the Curator's bolts, hammer his Hand, and parry when the floor falls away."
 	elif not Session.flag("prism_blade"):
 		t = "A mountain pass at the north-east corner of the pines leads to FROSTPEAK. Its temple hides the Prism Shard. Fire is the key to its ice."
 	else:
-		t = "Heart pieces: %d of 12. Lost Hues: %d of 30. Lyle's range, the frozen lake and Brushwick's rewards still hold prizes." % [int(Session.data["heart_pieces"]), int(Session.data.get("hues", 0))]
+		t = "Heart pieces: %d of 15. Bounties: see Marshal Moss. Lost Hues: %d of 30. Lyle's range, the frozen lake and Brushwick's rewards still hold prizes." % [int(Session.data["heart_pieces"]), int(Session.data.get("hues", 0))]
 	await g.dialogue.say([["", "The statue's eyes glow...\n" + t]])
 	g.state = "play"
 
@@ -496,7 +538,10 @@ static func catch_chicken(g: Game, a: Animal) -> void:
 
 # ------------------------------------------------------------------ shop
 static func _shop(g: Game) -> void:
-	await g.dialogue.say([["brushwick", "Ho ho! Welcome to Brushwick's Paint & Sundries, young Rook."]])
+	if Session.flag("brushwick_framed"):
+		await g.dialogue.say([["brushwick", "Ho ho! Even trapped in a painting, a shopkeeper keeps his shop open! Just... take the items yourself. My arms are rather flat."]])
+	else:
+		await g.dialogue.say([["brushwick", "Ho ho! Welcome to Brushwick's Paint & Sundries, young Rook."]])
 	while true:
 		var opts := []
 		var ids := []

@@ -21,6 +21,13 @@ const TRACKS := {
 	"boss":     {"bpm": 150, "root": 52, "minor": true,  "chords": [0, 0, 5, 4], "seed": 66, "drums": true, "lead": 0.25},
 	"snow":     {"bpm": 96,  "root": 62, "minor": true,  "chords": [0, 3, 4, 0, 5, 3, 4, 4], "seed": 77, "drums": false, "lead": 0.5},
 	"temple":   {"bpm": 104, "root": 59, "minor": true,  "chords": [0, 5, 0, 4], "seed": 82, "drums": true, "lead": 0.5},
+	"dunes":    {"bpm": 112, "root": 62, "minor": true,  "chords": [0, 1, 0, 5, 0, 1, 3, 4], "seed": 103, "drums": true, "lead": 0.25},
+	"ruins":    {"bpm": 96,  "root": 57, "minor": true,  "chords": [0, 1, 4, 0], "seed": 111, "drums": true, "lead": 0.5},
+	"forge":    {"bpm": 132, "root": 50, "minor": true,  "chords": [0, 0, 3, 4, 0, 0, 5, 4], "seed": 127, "drums": true, "lead": 0.25},
+	"gallery":  {"bpm": 90,  "root": 59, "minor": true,  "chords": [0, 5, 3, 4, 0, 5, 4, 0], "seed": 139, "drums": false, "lead": 0.5},
+	"rival":    {"bpm": 160, "root": 55, "minor": true,  "chords": [0, 3, 0, 4], "seed": 151, "drums": true, "lead": 0.25},
+	"escape":   {"bpm": 176, "root": 53, "minor": true,  "chords": [0, 4, 3, 4], "seed": 163, "drums": true, "lead": 0.25},
+	"final":    {"bpm": 156, "root": 50, "minor": true,  "chords": [0, 5, 1, 4, 0, 5, 3, 4], "seed": 177, "drums": true, "lead": 0.25},
 	"ending":   {"bpm": 84,  "root": 60, "minor": false, "chords": [0, 4, 5, 3, 0, 4, 3, 0], "seed": 91, "drums": false, "lead": 0.5},
 }
 

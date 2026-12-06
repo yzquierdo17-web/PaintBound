@@ -406,8 +406,9 @@ func show_credits() -> void:
 	_credits = true
 	_skip = false
 	var lines := [
-		"PAINTBOUND", "", "Canvasia is repainted.", "",
-		"Rook  -  apprentice painter", "Pip  -  paint sprite", "Mira  -  rival painter", "Grandmaster Brushwick", "Gran Sable  &  Tibbs", "",
+		"PAINTBOUND", "", "Canvasia is unfinished, and free." if Session.flag("finale") else "Canvasia is repainted.", "",
+		"Rook  -  apprentice painter", "Pip  -  paint sprite, unfinished", "Mira  -  rival painter", "Grandmaster Brushwick", "Gran Sable  &  Tibbs",
+		"Vaun  -  apprentice again" if Session.flag("finale") else "", "Kestrel  -  bounty painter of Rookery" if Session.flag("finale") else "", "Dash  -  Canvasia Post" if Session.flag("finale") else "", "",
 		"Thanks for playing!", "",
 		"Time: %d:%02d     Pieces of Heart: %d     Hearts: %d" % [int(Session.data["play_time"]) / 3600, (int(Session.data["play_time"]) / 60) % 60, int(Session.data["heart_pieces"]), int(Session.data["max_hp"]) / 2],
 	]

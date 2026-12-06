@@ -112,6 +112,13 @@ func get_nodes_in_group_list(grp: String) -> Array:
 	return root.get_tree().get_nodes_in_group(grp)
 
 
+## Enter a level and let any arrival scene play out.
+func enter2(level: String, spawn: Vector2i) -> void:
+	await enter(level, spawn)
+	await secs(1.2)
+	await settle()
+
+
 func wait_reload() -> void:
 	# go_to() reloads the scene; wait for the new Game instance
 	var old := g
@@ -134,7 +141,7 @@ func _run() -> void:
 
 	# ------------------------------------------------------------ field basics
 	await enter("field", Vector2i(9, 30))
-	check(g.level_id == "field" and g.player != null and g.npcs.size() == 14, "overworld loads with 14 villagers (%d)" % g.npcs.size())
+	check(g.level_id == "field" and g.player != null and g.npcs.size() == 15, "overworld loads with 15 villagers (%d)" % g.npcs.size())
 	check(g.grass_cells.size() > 50, "tall grass placed (%d tufts)" % g.grass_cells.size())
 	check(g.is_solid(Vector2i(40, 5)), "blight barrier blocks the crypt before the Sunstone")
 	# grass cutting
@@ -746,6 +753,377 @@ func _run() -> void:
 	g.collect("prism")
 	await settle()
 	check(Session.flag("prism_blade"), "the Prism Blade is yours")
+
+	# ------------------------------------------------------------ v0.6: Act II
+	# the twist plays on the next visit to the village after the ending
+	Session.set_flag("act2", false)
+	Session.set_flag("ending")
+	Session.data["ally"] = ""
+	await enter("field", Vector2i(9, 26))
+	await wait_reload()
+	check(Session.flag("act2") and Session.flag("brushwick_framed"), "Act II: the Curator frames Brushwick")
+	check(Session.data.get("ally", "") == "mira", "Mira joins as a companion")
+	check(g.raw_at(Vector2i(35, 45)) == ":", "the sandstorm gate to the Ashen Dunes is open")
+	check(g.raw_at(Vector2i(26, 43)) == "[", "the lake bridge stays sealed until the gallery is found")
+	var v6_bw: Npc = null
+	for n in g.npcs:
+		if n.npc_id == "brushwick":
+			v6_bw = n
+	check(v6_bw != null and v6_bw.frame != null, "Brushwick hangs in a gilded frame (and still runs his shop)")
+	p = g.player
+	p.invuln = 1000.0
+	# combat feel: 3-hit combo with a lunging finisher
+	place(Vector2i(20, 16), Vector3.ZERO, Vector3(1, 0, 0))
+	for e in get_nodes_in_group_list("enemy"):
+		if e.global_position.distance_to(p.global_position) < 16.0:
+			e.queue_free()
+	await frames(2)
+	var v6_dummy := Brute.new()
+	g.add_child(v6_dummy)
+	v6_dummy.global_position = p.global_position + Vector3(1.6, 0, 0)
+	v6_dummy.hp = 99
+	p._start_attack(0)
+	p._combo_q = true
+	await secs(p.attack_time() + 0.05)
+	check(p.st == Player.St.ATTACK and p.combo == 1, "a second press chains into combo hit 2")
+	p._combo_q = true
+	await secs(p.attack_time() + 0.05)
+	check(p.st == Player.St.ATTACK and p.combo == 2, "a third press unleashes the finisher")
+	await secs(0.5)
+	check(v6_dummy.hp <= 99 - 4, "the combo landed three hits, finisher hits harder (hp %d)" % v6_dummy.hp)
+	# telegraphs
+	v6_dummy.cd = 0.0
+	v6_dummy.global_position = p.global_position + Vector3(1.8, 0, 0)
+	var v6_warned := false
+	for i in 90:
+		await physics_frame
+		for c in v6_dummy.get_children():
+			if c is Label3D and c.text == "!":
+				v6_warned = true
+		if v6_warned:
+			break
+	check(v6_warned, "enemies flash a \"!\" before they attack")
+	v6_dummy.queue_free()
+	# roll-slash
+	place(Vector2i(20, 16), Vector3.ZERO, Vector3(1, 0, 0))
+	await frames(2)
+	p._start_roll(Vector3(1, 0, 0))
+	await secs(0.12)
+	Input.action_press("attack")
+	await frames(2)
+	Input.action_release("attack")
+	check(p.st == Player.St.ATTACK and p.combo == 2 and p.lunge > 0.0, "attacking out of a roll does a lunging roll-slash")
+	await secs(0.6)
+
+	# ------------------------------------------------------------ Ashen Dunes
+	await enter2("dunes", Vector2i(24, 2))
+	p = g.player
+	p.invuln = 1000.0
+	check(g.theme == "sand" and g.ally != null and g.ally.ally_id == "mira", "the Ashen Dunes, with Mira at your side")
+	var v6_dr := walk_reach(Vector2i(24, 2))
+	check(v6_dr.has(Vector2i(3, 20)) and v6_dr.has(Vector2i(35, 14)) and v6_dr.has(Vector2i(16, 9)), "dunes: ruins door, lava bank and the oasis reachable")
+	check(not v6_dr.has(Vector2i(44, 10)), "dunes: the forge bank is cut off by lava and bars")
+	# Mira fights
+	var v6_bl := Blob.new()
+	g.add_child(v6_bl)
+	v6_bl.global_position = g.cell_center(Vector2i(28, 6))
+	place(Vector2i(24, 6))
+	g.ally.global_position = g.cell_center(Vector2i(23, 7))
+	var v6_shot := false
+	for i in 240:
+		await physics_frame
+		for b in g.get_children():
+			if b is Bolt and b.reflected:
+				v6_shot = true
+		if v6_shot:
+			break
+	check(v6_shot, "Mira flings paint bolts at enemies")
+	if is_instance_valid(v6_bl):
+		v6_bl.queue_free()
+	# Kestrel, duel 1
+	place(Vector2i(13, 20), Vector3.ZERO, Vector3(-1, 0, 0))
+	var v6_k: Kestrel = null
+	for n in g.get_children():
+		if n is Kestrel:
+			v6_k = n
+	check(v6_k != null, "Kestrel waits outside the ruins")
+	await secs(1.0)
+	await settle()
+	check(v6_k.st != Kestrel.St.IDLE, "Kestrel challenges Rook to a duel")
+	v6_k.st = Kestrel.St.CIRCLE
+	v6_k.facing = (p.global_position - v6_k.global_position).normalized()
+	var v6_khp := v6_k.hp
+	v6_k.take_hit(1, (v6_k.global_position - p.global_position).normalized())
+	check(v6_k.hp == v6_khp, "Kestrel guards a frontal sword swing and counters")
+	v6_k.parried()
+	check(v6_k.st == Kestrel.St.STUN, "parrying Kestrel's lunge leaves her open")
+	v6_k.hp = 1
+	v6_k.take_hit(1, Vector3(1, 0, 0))
+	await secs(0.5)
+	await settle()
+	check(Session.flag("kestrel1"), "Kestrel yields: duel one won")
+	# the bandit camp ambush
+	place(Vector2i(30, 22))
+	await frames(2)
+	var v6_amb: Ambush = g.ambushes[0]
+	place(Vector2i(30, 28))
+	await secs(0.8)
+	check(v6_amb.active and v6_amb.wave == 0 and v6_amb.alive.size() == 3, "stepping into the camp springs an ambush (wave 1)")
+	for w in 3:
+		for e in v6_amb.alive:
+			if is_instance_valid(e):
+				e.queue_free()
+		await secs(1.4)
+	await secs(0.5)
+	check(v6_amb.done and Session.marked("dunes", v6_amb.rect.position), "three waves beaten: ambush cleared")
+	var v6_hp_pk := false
+	for n in get_nodes_in_group_list("pickup"):
+		if n.kind == "heart_piece":
+			v6_hp_pk = true
+	check(v6_hp_pk, "the ambush pays out a piece of heart")
+	# the Paint Ring opens the forge gate from across the lava
+	Session.give_item("ring")
+	Session.data["cur_item"] = "ring"
+	place(Vector2i(35, 14), Vector3.ZERO, Vector3(1, 0, 0))
+	await frames(2)
+	p.use_item()
+	await secs(1.6)
+	check(g.raw_at(Vector2i(39, 18)) != "=", "the Paint Ring hits the crystal over the lava: the forge gate opens")
+	check(get_nodes_in_group_count("paint_ring") == 0, "the Paint Ring comes back")
+	check(walk_reach(Vector2i(24, 2)).has(Vector2i(43, 5)), "the Cinder Forge can now be reached")
+
+	# ------------------------------------------------------------ Sandscar Ruins
+	await enter2("ruins", Vector2i(19, 40))
+	p = g.player
+	p.invuln = 1000.0
+	var v6_rr := walk_reach(Vector2i(19, 40))
+	check(v6_rr.has(Vector2i(36, 32)) and v6_rr.has(Vector2i(5, 3)) and v6_rr.has(Vector2i(11, 10)), "ruins: east wing, ring room and back corridor reachable")
+	check(not v6_rr.has(Vector2i(19, 20)) and not v6_rr.has(Vector2i(19, 5)), "ruins: north hall and boss locked")
+	# collapsing corridor
+	place(Vector2i(5, 27), Vector3.ZERO, Vector3(0, 0, -1))
+	await frames(2)
+	place(Vector2i(5, 24))
+	await secs(1.2)
+	check(g.raw_at(Vector2i(5, 29)) == "p" and g.raw_at(Vector2i(2, 28)) == "p", "the corridor collapses behind you")
+	place(Vector2i(5, 3))
+	await secs(10.0)
+	check(Session.marked("ruins", Vector2i(2, 23)), "the collapse runs its course")
+	# crumbling tile
+	place(Vector2i(33, 27))
+	await secs(0.8)
+	check(g.raw_at(Vector2i(33, 27)) == "p", "a cracked tile crumbles under Rook")
+	await settle()
+	# crystals across the chasm
+	await enter2("ruins", Vector2i(19, 21))
+	p = g.player
+	p.invuln = 1000.0
+	place(Vector2i(15, 19), Vector3.ZERO, Vector3(0, 0, -1))
+	await frames(2)
+	p.use_item()
+	await secs(1.0)
+	place(Vector2i(23, 19), Vector3.ZERO, Vector3(0, 0, -1))
+	await frames(2)
+	p.use_item()
+	await secs(1.0)
+	check(g.raw_at(Vector2i(19, 17)) != "=", "ring both crystals over the chasm to drop the bars")
+	# Scarabrass
+	await enter2("ruins", Vector2i(19, 9))
+	p = g.player
+	p.invuln = 1000.0
+	var v6_sc: Scarabrass = g.boss
+	check(v6_sc != null, "Scarabrass lurks in the ruins' heart")
+	v6_sc.wake()
+	await frames(2)
+	var v6_shp := v6_sc.hp
+	v6_sc.take_hit(2, Vector3(0, 0, -1))
+	check(v6_sc.hp == v6_shp, "swords clang off Scarabrass's shell")
+	v6_sc._go(Scarabrass.St.WINDUP)
+	v6_sc.ring_hit(Vector3.FORWARD)
+	check(v6_sc.st == Scarabrass.St.FLIPPED, "the Paint Ring flips Scarabrass as it rears up")
+	v6_sc.take_hit(2, Vector3(0, 0, -1))
+	check(v6_sc.hp == v6_shp - 2, "a flipped Scarabrass takes sword damage")
+	v6_sc.hp = 1
+	v6_sc.take_hit(1, Vector3(0, 0, -1))
+	await secs(0.5)
+	check(Session.flag("beat_ruins"), "Scarabrass defeated")
+	g.collect("ochre")
+	await wait_reload()
+	check(Session.flag("ochre") and g.level_id == "dunes", "the OCHRE PIGMENT is yours")
+	await secs(1.5)
+	await settle()
+	check(Session.flag("vaun_join") and Session.flag("ink_strike") and Session.data["ally"] == "vaun", "Vaun joins and teaches the Ink Strike")
+
+	# ------------------------------------------------------------ Cinder Forge
+	await enter2("forge", Vector2i(19, 42))
+	p = g.player
+	p.invuln = 1000.0
+	var v6_fr := walk_reach(Vector2i(19, 42))
+	check(v6_fr.has(Vector2i(3, 26)) and not v6_fr.has(Vector2i(19, 20)) and not v6_fr.has(Vector2i(33, 30)), "forge: hammer reachable over the lava, pegs block the rest")
+	await g.give("hammer", false)
+	Session.data["cur_item"] = "hammer"
+	place(Vector2i(19, 26), Vector3.ZERO, Vector3(0, 0, -1))
+	await frames(2)
+	p.use_item()
+	await secs(0.7)
+	check(g.raw_at(Vector2i(19, 25)) != "|", "the Forge Hammer flattens a wooden peg")
+	var v6_ib := Inkbug.new()
+	g.add_child(v6_ib)
+	v6_ib.global_position = g.cell_center(Vector2i(19, 28))
+	await frames(2)
+	place(Vector2i(19, 30), Vector3.ZERO, Vector3(0, 0, -1))
+	var v6_ibhp := v6_ib.hp
+	p.use_item()
+	await secs(0.7)
+	check(not is_instance_valid(v6_ib) or v6_ib.hp < v6_ibhp or v6_ib.get("flipped") == true or v6_ib.stunned > 0.0, "a hammer pound flips and stuns shelled inkbugs")
+	# ink strike
+	place(Vector2i(12, 31), Vector3.ZERO, Vector3(-1, 0, 0))
+	await frames(2)
+	p.try_merge(true)
+	await frames(3)
+	check(p.is_merged(), "merged into the forge wall")
+	p.ink_strike()
+	check(p.st == Player.St.ATTACK and p.combo == 2, "Ink Strike: burst out of the wall mid-slash")
+	await secs(0.6)
+	# Kestrel duel 2 opens the seal
+	await enter2("forge", Vector2i(19, 18))
+	p = g.player
+	p.invuln = 1000.0
+	await secs(0.6)
+	await settle()
+	var v6_k2: Kestrel = null
+	for n in g.get_children():
+		if n is Kestrel:
+			v6_k2 = n
+	check(v6_k2 != null and v6_k2.duel == 2 and v6_k2.max_hp == 11, "Kestrel's second duel: tougher")
+	v6_k2.parried()
+	v6_k2.hp = 1
+	v6_k2.take_hit(1, Vector3.FORWARD)
+	await secs(0.5)
+	await settle()
+	check(Session.flag("kestrel2") and g.raw_at(Vector2i(19, 11)) != "[", "duel two won: the seal breaks")
+	# Anvilos
+	await enter2("forge", Vector2i(30, 7))
+	p = g.player
+	p.invuln = 1000.0
+	var v6_an: Anvilos = g.boss
+	check(v6_an != null, "Anvilos guards the forge")
+	v6_an.wake()
+	var v6_ahp := v6_an.hp
+	v6_an.take_hit(2, Vector3.FORWARD)
+	check(v6_an.hp == v6_ahp, "blades bounce off the golem")
+	v6_an._go(Anvilos.St.HOT)
+	v6_an.hammer_hit(Vector3.FORWARD)
+	check(v6_an.st == Anvilos.St.KNEEL, "hammering the white-hot foot brings Anvilos to its knees")
+	v6_an.take_hit(2, Vector3.FORWARD)
+	check(v6_an.hp == v6_ahp - 2, "strike the molten core")
+	v6_an.hp = 1
+	v6_an.take_hit(1, Vector3.FORWARD)
+	await secs(0.5)
+	check(Session.flag("beat_forge"), "Anvilos defeated")
+	g.collect("crimson")
+	await secs(1.0)
+	await settle()
+	check(Session.flag("crimson"), "the CRIMSON PIGMENT is yours")
+	await secs(3.0)
+	check(g.raw_at(Vector2i(30, 2)) == "-", "the forge erupts: lava floods in behind you")
+
+	# ------------------------------------------------------------ Dash confesses
+	await enter("field", Vector2i(35, 43))
+	await wait_reload()
+	check(Session.flag("dash_confessed") and Session.flag("gallery_open"), "Dash confesses he carried the Curator's letters")
+	check(g.raw_at(Vector2i(26, 43)) != "[", "the lake bridge seal is broken")
+	# bounties
+	Story2.champion_defeated(g, "gary", Vector3.ZERO)
+	var v6_c0 := int(Session.data["coins"])
+	g.state = "talk"
+	await Story2.moss(g)
+	g.state = "play"
+	check(int(Session.data["coins"]) == mini(999, v6_c0 + 30), "Marshal Moss pays the bounty on Big Gary")
+	var v6_champ := false
+	await enter2("dunes", Vector2i(24, 2))
+	for n in g.get_children():
+		if n is Foe and n.champion == "pinchy":
+			v6_champ = true
+	check(v6_champ, "Sir Pinchy glows gold in the dunes")
+
+	# ------------------------------------------------------------ Sunken Gallery
+	await enter2("gallery", Vector2i(19, 55))
+	p = g.player
+	p.invuln = 1000.0
+	await settle()
+	var v6_gr := walk_reach(Vector2i(19, 55))
+	check(not v6_gr.has(Vector2i(19, 45)), "gallery: Kestrel's seal blocks the hall")
+	var v6_k3: Kestrel = null
+	for n in g.get_children():
+		if n is Kestrel:
+			v6_k3 = n
+	v6_k3.wake()
+	await settle()
+	v6_k3.parried()
+	v6_k3.hp = 1
+	v6_k3.take_hit(1, Vector3.FORWARD)
+	await secs(0.5)
+	await settle()
+	check(Session.flag("kestrel_ally") and Session.data["ally"] == "kestrel" and g.ally != null and g.ally.ally_id == "kestrel", "Kestrel unmasks and joins Rook")
+	v6_gr = walk_reach(Vector2i(19, 55))
+	check(v6_gr.has(Vector2i(19, 40)) and v6_gr.has(Vector2i(36, 34)) and v6_gr.has(Vector2i(4, 40)) and not v6_gr.has(Vector2i(19, 25)), "gallery: halls open, the Hall of Frames is locked")
+	# the Hall of Frames rematch
+	await enter2("gallery", Vector2i(19, 32))
+	p = g.player
+	p.invuln = 1000.0
+	place(Vector2i(19, 29))
+	await secs(1.5)
+	await settle()
+	await secs(0.8)
+	var v6_fr2: Ambush = null
+	for a in g.ambushes:
+		if a.id == "frames":
+			v6_fr2 = a
+	var v6_echo := false
+	for e in v6_fr2.alive:
+		if e is Gelid and e.copy:
+			v6_echo = true
+	check(v6_fr2.active and v6_echo, "the Hall of Frames: an echo of Gelid steps out of a painting")
+	for w in 3:
+		for e in v6_fr2.alive:
+			if is_instance_valid(e):
+				e.queue_free()
+		await secs(1.4)
+	await secs(0.5)
+	check(v6_fr2.done, "every echo beaten")
+	# the Curator
+	Session.data["boss_key"]["gallery"] = true
+	await enter2("gallery", Vector2i(19, 11))
+	p = g.player
+	p.invuln = 1000.0
+	var v6_cu: Curator = g.boss
+	check(v6_cu != null, "the Curator waits in his gallery")
+	v6_cu.wake()
+	await frames(2)
+	v6_cu.take_hit(2, Vector3.FORWARD)
+	check(v6_cu.hp == Curator.MAX_HP, "the Curator can't be hurt while composed")
+	v6_cu.arrow_hit(Vector3.FORWARD)
+	check(v6_cu.st == Curator.St.STUN, "a reflected bolt staggers him")
+	v6_cu.take_hit(6, Vector3.FORWARD)
+	check(v6_cu.phase == 2, "phase two: the Hand")
+	v6_cu._go(Curator.St.HAND)
+	await secs(0.2)
+	check(v6_cu.hand != null and is_instance_valid(v6_cu.hand), "his giant Hand appears")
+	v6_cu.hand.st = 2
+	v6_cu.hand.hammer_hit(Vector3.FORWARD)
+	check(v6_cu.st == Curator.St.STUN, "hammering the pinned Hand staggers the Curator")
+	v6_cu.take_hit(6, Vector3.FORWARD)
+	check(v6_cu.phase == 3 and g.raw_at(Vector2i(9, 11)) == "p", "phase three: the gallery floor crumbles")
+	v6_cu.stagger()
+	v6_cu.take_hit(6, Vector3.FORWARD)
+	await secs(0.5)
+	await settle()
+	check(Session.flag("curator_beaten"), "the Curator is defeated")
+	await secs(3.0)
+	check(g.raw_at(Vector2i(19, 4)) == "~", "the lake floods the gallery: escape!")
+	await enter("field", Vector2i(26, 41))
+	await settle()
+	check(Session.flag("finale") and not Session.flag("brushwick_framed"), "the finale: Brushwick is free")
 
 	# music generated
 	await secs(1.0)

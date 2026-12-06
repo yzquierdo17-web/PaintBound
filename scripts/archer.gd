@@ -33,6 +33,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			dir = Vector3(-n.z, 0, n.x) * strafe
 		cooldown -= delta
+		if cooldown <= 0.45 and cooldown + delta > 0.45:
+			telegraph(1.7)
 		if cooldown <= 0.0:
 			cooldown = 2.4
 			strafe = -strafe

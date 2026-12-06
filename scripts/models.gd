@@ -469,6 +469,23 @@ static func item_model(kind: String) -> Node3D:
 			root.add_child(key(false))
 		"bosskey":
 			root.add_child(key(true))
+		"ring":
+			var t := TorusMesh.new()
+			t.inner_radius = 0.22
+			t.outer_radius = 0.38
+			t.rings = 16
+			t.ring_segments = 6
+			part(root, t, mat(Color(0.95, 0.45, 0.75), 0.6), Vector3.ZERO, Vector3(PI / 2, 0, 0))
+		"hammer":
+			part(root, box(Vector3(0.08, 0.8, 0.08)), mat(Color(0.5, 0.33, 0.2)), Vector3(0, -0.2, 0))
+			part(root, box(Vector3(0.55, 0.32, 0.32)), mat(Color(0.45, 0.45, 0.52)), Vector3(0, 0.25, 0))
+			part(root, box(Vector3(0.57, 0.08, 0.34)), mat(Color(1.0, 0.55, 0.2), 1.0), Vector3(0, 0.25, 0))
+		"ink_strike":
+			part(root, sphere(0.3, 10, 6), mat(Color(0.72, 0.45, 1.0), 2.0, false), Vector3.ZERO)
+		"ochre", "crimson":
+			var col := Color(0.95, 0.68, 0.25) if kind == "ochre" else Color(0.9, 0.15, 0.2)
+			part(root, cyl(0.25, 0.3, 0.4, 10), mat(Color(0.9, 0.9, 0.95)), Vector3(0, -0.15, 0))
+			part(root, sphere(0.27, 10, 6), mat(col, 2.0, false), Vector3(0, 0.1, 0))
 		"heart_piece":
 			var hp := heart()
 			hp.scale = Vector3.ONE * 1.4
@@ -542,6 +559,15 @@ static func flower_head() -> ArrayMesh:
 
 
 ## Recolour a freshly built enemy into an icy "frost" variant.
+static func tint(node: Node, col: Color, amount: float) -> void:
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		var mt = mi.material_override
+		if mt is ShaderMaterial and mt.get_shader_parameter("albedo") is Color:
+			var c: Color = mt.get_shader_parameter("albedo")
+			var e: float = mt.get_shader_parameter("emission_strength")
+			mi.material_override = mat(c.lerp(col, amount), maxf(e, 0.15))
+
+
 static func frostify(node: Node) -> void:
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var mt = mi.material_override

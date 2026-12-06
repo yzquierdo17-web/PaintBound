@@ -73,7 +73,7 @@ func _ready() -> void:
 	w = grid[0].length()
 	if L.has("heights"):
 		hmap.assign(L["heights"])
-	WALL_H = 2.0 if theme == "field" or theme == "snow" else 1.9
+	WALL_H = 2.0 if L["outdoor"] else 1.9
 	sfx = Sfx.new()
 	add_child(sfx)
 	music = Music.new()
@@ -123,8 +123,8 @@ func raw_at(c: Vector2i) -> String:
 	return grid[c.y][c.x]
 
 
-const SOLID := "#HLBTcX=OxQwlCtfuYrM&RDJAEFIZP{}()"
-const WALKABLE := ".,:_\";*S+!"
+const SOLID := "#HLBTcX=OxQwlCtfuYrM&RDJAEFIZP{}()|@["
+const WALKABLE := ".,:_\";*S+!]"
 
 
 func is_solid(c: Vector2i) -> bool:
@@ -139,7 +139,11 @@ func is_mergeable(c: Vector2i) -> bool:
 ## Pits and water: falling in costs a heart.
 func is_pit(c: Vector2i) -> bool:
 	var ch := raw_at(c)
-	return ch == "p" or ch == "~" or ch == "%"
+	return ch == "p" or ch == "~" or ch == "%" or ch == "-"
+
+
+func is_lava(c: Vector2i) -> bool:
+	return raw_at(c) == "-"
 
 
 func is_water(c: Vector2i) -> bool:
@@ -226,8 +230,12 @@ func set_cell(c: Vector2i, ch: String) -> void:
 	grid[c.y] = row.substr(0, c.x) + ch + row.substr(c.x + 1)
 
 
+func palette_floor() -> Color:
+	return LevelBuilder.palette(theme)[0]
+
+
 func floor_char() -> String:
-	return "," if theme == "field" or theme == "snow" else "."
+	return "," if theme == "field" or theme == "snow" or theme == "sand" else "."
 
 
 ## Straight-line visibility check across the grid.
@@ -251,7 +259,7 @@ func _environment() -> void:
 	env.glow_bloom = 0.05
 	env.adjustment_enabled = true
 	# the Gray Blight drains colour until the stones are recovered
-	env.adjustment_saturation = 1.15 if Session.flag("vaun_beaten") else (0.55 if Session.flag("stolen") else (1.0 if Session.flag("moonstone") else (0.9 if Session.flag("sunstone") else 0.72)))
+	env.adjustment_saturation = 0.85 if (Session.flag("act2") and not Session.flag("curator_beaten")) else 1.15 if Session.flag("vaun_beaten") else (0.55 if Session.flag("stolen") else (1.0 if Session.flag("moonstone") else (0.9 if Session.flag("sunstone") else 0.72)))
 	match theme:
 		"field":
 			env.background_color = Color(0.45, 0.62, 0.85)
@@ -274,6 +282,28 @@ func _environment() -> void:
 			env.ambient_light_color = Color(0.4, 0.52, 0.72)
 			env.ambient_light_energy = 0.4
 			env.glow_intensity = 0.2
+		"sand":
+			env.background_color = Color(0.92, 0.78, 0.58)
+			env.ambient_light_color = Color(0.62, 0.52, 0.5)
+			env.ambient_light_energy = 0.35
+			env.glow_intensity = 0.25
+			env.fog_enabled = true
+			env.fog_light_color = Color(0.95, 0.82, 0.6)
+			env.fog_density = 0.006
+		"ruins":
+			env.background_color = Color(0.08, 0.05, 0.03)
+			env.ambient_light_color = Color(0.55, 0.44, 0.36)
+			env.ambient_light_energy = 0.32
+			env.glow_intensity = 0.25
+		"forge":
+			env.background_color = Color(0.1, 0.03, 0.02)
+			env.ambient_light_color = Color(0.6, 0.35, 0.28)
+			env.ambient_light_energy = 0.45
+		"gallery":
+			env.background_color = Color(0.03, 0.04, 0.09)
+			env.ambient_light_color = Color(0.42, 0.38, 0.6)
+			env.ambient_light_energy = 0.32
+			env.glow_intensity = 0.25
 		"crypt":
 			env.background_color = Color(0.02, 0.05, 0.07)
 			env.ambient_light_color = Color(0.3, 0.45, 0.58)
@@ -288,7 +318,7 @@ func _environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 28, 0)
 	sun.light_color = Color(1.0, 0.92, 0.82)
-	sun.light_energy = (0.5 if theme == "snow" else 0.75) if L["outdoor"] else (0.3 if theme == "crypt" else (0.45 if theme == "temple" else 0.6))
+	sun.light_energy = (0.5 if theme == "snow" or theme == "sand" else 0.75) if L["outdoor"] else (0.3 if theme == "crypt" else (0.45 if theme in ["temple", "forge"] else (0.38 if theme in ["ruins", "gallery"] else 0.6)))
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
@@ -297,13 +327,13 @@ func _environment() -> void:
 ## Pulls things out of the map, leaving terrain only. Returns [[char, cell], ...].
 func _normalize_grid() -> Array:
 	var spawns := []
-	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM&+RDJAEFIZP!{}()"
+	var terrain := "#H.,:_\"p~wTlcX=LBOxQ%;*SfuYrM&+RDJAEFIZP!{}()|@[]-"
 	for z in h:
 		for x in w:
 			var c := Vector2i(x, z)
 			var ch := raw_at(c)
 			if terrain.contains(ch):
-				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M", "&", "+", "R", "D", "J", "A", "E", "F", "I", "Z", "P", "{", "}", "(", ")"]:
+				if ch in ["T", "l", "c", "X", "=", "L", "B", "O", "x", "Q", "w", "f", "u", "Y", "r", "M", "&", "+", "R", "D", "J", "A", "E", "F", "I", "Z", "P", "{", "}", "(", ")", "|", "@", "[", "]"]:
 					spawns.append([ch, c])
 				continue
 			spawns.append([ch, c])
@@ -314,7 +344,7 @@ func _normalize_grid() -> Array:
 			elif ch == "C":
 				set_cell(c, "C")
 			elif ch == ">":
-				set_cell(c, ":" if theme == "field" or theme == "snow" else ".")
+				set_cell(c, ":" if theme == "field" or theme == "snow" or theme == "sand" else ".")
 			else:
 				set_cell(c, floor_char())
 	# things already used up in this save
@@ -329,6 +359,8 @@ func _normalize_grid() -> Array:
 			set_cell(c, floor_char())
 		if ch == "Z" and Session.flag("stolen") and not Session.flag("vaun_beaten"):
 			set_cell(c, ":")
+		if ch == "[" and Session.flag(str(meta.get(c, "act2"))):
+			set_cell(c, ":" if theme == "field" or theme == "sand" else ".")
 	return spawns
 
 
@@ -527,6 +559,43 @@ func _spawn(spawns: Array) -> void:
 			"V":
 				if not Session.flag("vaun_beaten"):
 					boss = _add(VaunBoss.new(), pos)
+			"Ψ":
+				if not Session.flag("beat_ruins"):
+					boss = _add(Scarabrass.new(), pos)
+			"Ω":
+				if not Session.flag("beat_forge"):
+					boss = _add(Anvilos.new(), pos)
+			"Σ":
+				if not Session.flag("curator_beaten"):
+					boss = _add(Curator.new(), pos)
+			"κ":
+				var duel := int(meta.get(c, 1))
+				if not Session.flag("kestrel%d" % duel):
+					var ks := Kestrel.new()
+					ks.duel = duel
+					_add(ks, pos)
+			"ς":
+				_add(Scorpion.new(), pos)
+			"|":
+				var pg := Peg.new()
+				pg.cell = c
+				_add(pg, pos)
+			"@":
+				var cr := CrystalSwitch.new()
+				cr.cell = c
+				cr.switch_id = meta.get(c, "")
+				cr.done = Session.marked(level_id, c)
+				_add(cr, pos)
+			"[":
+				if raw_at(c) == "[":
+					var sl := Prop.make("barrier", c)
+					_add(sl, pos)
+					seals[c] = sl
+					Models.tint(sl, Color(0.85, 0.7, 0.45) if theme == "field" or theme == "sand" else Color(0.6, 0.45, 0.9), 0.6)
+			"]":
+				var cf := CrumbleTile.new()
+				cf.cell = c
+				_add(cf, pos)
 			"&":
 				var bl := Block.new()
 				bl.cell = c
@@ -587,6 +656,9 @@ func _spawn(spawns: Array) -> void:
 		horse.global_position.y = ground_y(horse.global_position)
 	if theme == "snow" or theme == "temple":
 		_snowfall()
+	_spawn_ally()
+	_build_set_pieces()
+	_build_champions()
 	_build_roofs()
 	_build_grass()
 	_build_flowers()
@@ -594,6 +666,106 @@ func _spawn(spawns: Array) -> void:
 
 
 var horse: Horse
+var ambushes: Array = []
+var seals := {}
+
+
+## Opens every '[' seal whose flag is `flag` (e.g. after a duel is won).
+func open_seals(flag: String) -> void:
+	for c in seals.keys():
+		if str(meta.get(c, "act2")) == flag and is_instance_valid(seals[c]):
+			set_cell(c, floor_char())
+			Fx.burst(self, cell_center(c) + Vector3(0, 1, 0), Color(0.7, 0.5, 1.0), 20, 4.0, 0.14)
+			seals[c].queue_free()
+			seals.erase(c)
+			sfx.play("secret", 0.0)
+var ally: Ally
+
+const ALLY_LEVELS := ["dunes", "ruins", "forge", "gallery", "keep", "crypt", "temple", "peaks", "spire"]
+
+
+## The current companion (Mira, Vaun or Kestrel) follows Rook outside the village.
+func _spawn_ally() -> void:
+	var id: String = Session.data.get("ally", "")
+	if id == "" or not ALLY_LEVELS.has(level_id):
+		return
+	ally = Ally.new()
+	ally.ally_id = id
+	add_child(ally)
+	ally.global_position = player.global_position + Vector3(1.2, 0, 1.0)
+	ally.global_position.y = ground_y(ally.global_position)
+
+
+## Builds an enemy from its map character (used by ambush waves and champions).
+func make_enemy(ch: String) -> Node3D:
+	match ch:
+		"e": return Blob.new()
+		"s": return Sentry.new()
+		"a": return Archer.new()
+		"n": return Knight.new()
+		"g": return Ghost.new()
+		"v": return Bat.new()
+		"U": return Brute.new()
+		"z": return Spiker.new()
+		"j": return Inkbug.new()
+		"m": return Mage.new()
+		"d": return Dangler.new()
+		"y": return Wolf.new()
+		"ς": return Scorpion.new()
+		"<": return Gelid.new()
+		"G":
+			var kn := Knight.new()
+			kn.elite = true
+			return kn
+	return null
+
+
+func _build_set_pieces() -> void:
+	for id in L.get("waves", {}):
+		var wv: Dictionary = L["waves"][id]
+		var r: Array = wv["rect"]
+		var a := Ambush.new()
+		a.id = id
+		a.rect = Rect2i(r[0], r[1], r[2], r[3])
+		for d in wv.get("doors", []):
+			a.doors.append(Vector2i(d[0], d[1]))
+		a.waves = wv["waves"]
+		a.reward = wv.get("reward", "")
+		a.title = wv.get("title", "Ambush!")
+		if Session.marked(level_id, a.rect.position):
+			a.done = true
+		add_child(a)
+		ambushes.append(a)
+	start_chases("")
+
+
+## Builds the chase set pieces (only those tied to `only_flag`, if given).
+func start_chases(only_flag: String) -> void:
+	for id in L.get("chases", {}):
+		var ch: Dictionary = L["chases"][id]
+		if only_flag != "" and ch.get("flag", "") != only_flag:
+			continue
+		if Session.marked(level_id, Vector2i(ch["rect"][0], ch["rect"][1])) and not ch.get("repeat", false):
+			continue
+		if ch.has("flag") and not Session.flag(ch["flag"]):
+			continue
+		if ch.has("unless") and Session.flag(ch["unless"]):
+			continue
+		var cz := Collapse.new()
+		cz.setup(ch)
+		add_child(cz)
+
+
+func _build_champions() -> void:
+	for c in L.get("champions", {}):
+		var info: Array = L["champions"][c]
+		if Session.flag("champ_" + str(info[1])):
+			continue
+		var e := make_enemy(str(info[0]))
+		if e:
+			add_child(e)
+			e.global_position = cell_center(c)
+			e.make_champion(str(info[1]))
 
 
 ## Whistle: Dapple comes running (overworld only).
@@ -1102,6 +1274,11 @@ func _update_camera(delta: float) -> void:
 	if player.target and is_instance_valid(player.target):
 		var mid := (player.target.global_position - player.global_position) * 0.35
 		target += Vector3(mid.x, 0, mid.z)
+	elif boss and is_instance_valid(boss) and boss.is_in_group("enemy"):
+		# boss camera: keep the boss in the shot as well as Rook
+		var bm := (boss.global_position - player.global_position) * 0.4
+		bm.y = 0.0
+		target += bm.limit_length(5.0) + Vector3(0, 1.5, 1.5)
 	RenderingServer.global_shader_parameter_set("player_pos", player.global_position)
 	cam.global_position = cam.global_position.lerp(target, 1.0 - exp(-5.0 * delta))
 	if shake > 0.0:
@@ -1133,7 +1310,9 @@ func _check_hints() -> void:
 		var r: Rect2i = hnt[0]
 		if r.has_point(c) and not hints_shown.has(r):
 			hints_shown[r] = true
-			if hnt[1] == "boss":
+			if str(hnt[1]).begins_with("scene:"):
+				Story2.scene(self, str(hnt[1]).substr(6))
+			elif hnt[1] == "boss":
 				if boss and is_instance_valid(boss):
 					boss.wake()
 					boss_awake = true
@@ -1277,6 +1456,15 @@ func give(kind: String, fanfare := false) -> void:
 		"ice_arrows":
 			Session.give_item("ice_arrows")
 			msg = "You got ICE ARROWS!\nFreeze water into ice you can walk on, and freeze enemies solid (costs paint)."
+		"ring":
+			Session.give_item("ring")
+			msg = "You got the PAINT RING!\nThrow it with X. It comes back! It stuns foes, hits far switches, cuts grass and fetches items. Pass it through a lit brazier to set it ablaze!"
+		"hammer":
+			Session.give_item("hammer")
+			msg = "You got the FORGE HAMMER!\nPress X for a mighty POUND: stuns foes, flips shelled ones, smashes rocks and flattens wooden pegs."
+		"ink_strike":
+			Session.set_flag("ink_strike")
+			msg = "You learned the INK STRIKE!\nWhile merged in a wall, press A to burst out with a slash."
 		"whistle":
 			Session.give_item("whistle")
 			msg = "You got the HORSE WHISTLE!\nUse it (X) in the overworld to call Dapple. Press A next to her to ride."
@@ -1365,6 +1553,8 @@ func trigger_switch(id: String, switch_cell: Vector2i) -> void:
 	sfx.play("key", 0.0)
 	hud.toast("Click! Something opened.", 2.0)
 	for b in bars.get(id, []):
+		if not is_instance_valid(b):
+			continue
 		set_cell(b.cell, floor_char())
 		Session.mark(level_id, b.cell)
 		b.open()
@@ -1437,6 +1627,10 @@ func collect(kind: String) -> void:
 			Story.got_stone(self, kind)
 		"prism":
 			Story.got_prism(self)
+		"ochre", "crimson":
+			Story2.got_pigment(self, kind)
+		"heart_piece":
+			give("heart_piece", true)
 		"hue":
 			Session.data["hues"] = int(Session.data.get("hues", 0)) + 1
 			sfx.play("secret", 0.0, -4.0)
@@ -1450,6 +1644,17 @@ func boss_defeated(pos: Vector3) -> void:
 	music.play_track(L["music"])
 	if level_id == "spire_top":
 		Story.vaun_defeated(self)
+		return
+	if level_id == "ruins" or level_id == "forge":
+		Session.set_flag("beat_" + level_id)
+		Session.save()
+		Pickup.spawn(self, "heart_container", pos + Vector3(-2.5, 0, 2.0))
+		Pickup.spawn(self, "ochre" if level_id == "ruins" else "crimson", pos + Vector3(0, 0, 2.0))
+		return
+	if level_id == "gallery":
+		Session.set_flag("curator_beaten")
+		Session.save()
+		Story2.curator_defeated(self)
 		return
 	if level_id == "temple":
 		Session.set_flag("beat_temple")

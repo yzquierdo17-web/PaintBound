@@ -37,6 +37,8 @@ func _ready() -> void:
 	wander = npc_id.begins_with("folk") or npc_id == "dash"
 	home = global_position
 	target = global_position
+	if npc_id == "brushwick" and Session.flag("brushwick_framed"):
+		set_framed(true)
 	if npc_id == "mira_captive":
 		# bound in ink chains
 		chains = Node3D.new()
@@ -50,6 +52,26 @@ func _ready() -> void:
 			Models.part(chains, ring, Models.mat(Color(0.25, 0.15, 0.4), 0.8), Vector3(0, 0.5 + i * 0.35, 0), Vector3(0.2 * (i - 1), 0, 0))
 		rig["arm_r"].rotation.x = 0.5
 		rig["arm_l"].rotation.x = 0.5
+
+
+var frame: Node3D
+
+
+## Trapped in a painting: flattened, inside a gilded frame.
+func set_framed(on: bool) -> void:
+	if frame:
+		frame.queue_free()
+		frame = null
+	rig["root"].scale = Vector3(1, 1, 0.12) if on else Vector3.ONE
+	if not on:
+		return
+	frame = Node3D.new()
+	add_child(frame)
+	var gold := Models.mat(Color(0.92, 0.72, 0.3), 0.5)
+	for b in [[Vector3(0, 2.15, 0), Vector3(1.6, 0.16, 0.16)], [Vector3(0, 0.05, 0), Vector3(1.6, 0.16, 0.16)], [Vector3(-0.75, 1.1, 0), Vector3(0.16, 2.2, 0.16)], [Vector3(0.75, 1.1, 0), Vector3(0.16, 2.2, 0.16)]]:
+		Models.part(frame, Models.box(b[1]), gold, b[0])
+	var canvas := Models.mat(Color(0.95, 0.92, 0.85), 0.1)
+	Models.part(frame, Models.box(Vector3(1.4, 2.0, 0.04)), canvas, Vector3(0, 1.1, -0.12))
 
 
 func _process(delta: float) -> void:

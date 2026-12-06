@@ -14,12 +14,13 @@ var mesh: MeshInstance3D
 var color := Color(1.0, 0.4, 0.2)
 
 
-static func fire(parent: Node, pos: Vector3, v: Vector3, col := Color(1.0, 0.4, 0.2)) -> void:
+static func fire(parent: Node, pos: Vector3, v: Vector3, col := Color(1.0, 0.4, 0.2)) -> Bolt:
 	var b := Bolt.new()
 	b.vel = v
 	b.color = col
 	parent.add_child(b)
 	b.global_position = pos
+	return b
 
 
 func _ready() -> void:
@@ -39,12 +40,16 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(global_position.x, 0, global_position.z)
 	if reflected:
 		for e in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e):
+				continue
 			var ep := Vector3(e.global_position.x, 0, e.global_position.z)
 			if ep.distance_to(flat) < 0.8 + (0.6 if e is Wraith else 0.0):
+				var keep := g.player.knock
 				if e.has_method("arrow_hit"):
 					e.arrow_hit(vel.normalized())
 				else:
 					e.take_hit(1, vel.normalized())
+				g.player.knock = keep
 				queue_free()
 				return
 	else:

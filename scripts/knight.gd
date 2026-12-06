@@ -5,6 +5,7 @@ extends Foe
 
 var rig: Dictionary
 var lunge := 0.0
+var wind := 0.0
 var lunge_cd := 2.0
 var facing := Vector3(0, 0, 1)
 var elite := false
@@ -45,9 +46,15 @@ func _physics_process(delta: float) -> void:
 		facing = Vector3(sin(cur), 0, cos(cur))
 		dir = facing
 		lunge_cd -= delta
-		if lunge_cd <= 0.0 and d < 3.2 and abs(diff) < 0.4:
-			lunge = 0.35
+		if lunge_cd <= 0.0 and d < 3.2 and abs(diff) < 0.4 and wind <= 0.0:
+			wind = 0.3
 			lunge_cd = 2.2
+			telegraph(2.0)
+	if wind > 0.0:
+		wind -= delta
+		dir = Vector3.ZERO
+		if wind <= 0.0:
+			lunge = 0.35
 	if lunge > 0.0:
 		lunge -= delta
 		speed = 7.0

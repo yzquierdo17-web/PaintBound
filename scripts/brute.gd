@@ -38,6 +38,7 @@ func _physics_process(delta: float) -> void:
 			if d < 2.6 and cd <= 0.0:
 				st = St.WINDUP
 				st_t = 0.0
+				telegraph(2.8)
 			elif frosty and d > 4.5 and d < 11.0 and cd <= -1.5:
 				# yetis lob snowballs
 				cd = 1.5

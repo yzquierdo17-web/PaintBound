@@ -5,6 +5,7 @@ extends Foe
 var rig: Dictionary
 var circle := 1.0
 var lunge := 0.0
+var crouch := 0.0
 var cd := 2.0
 var _t := 0.0
 
@@ -30,14 +31,22 @@ func _physics_process(delta: float) -> void:
 	if d < 11.0 and player_target_ok():
 		var n := to / maxf(d, 0.01)
 		cd -= delta
-		if lunge > 0.0:
+		if crouch > 0.0:
+			# telegraph: crouch and growl, then pounce
+			crouch -= delta
+			model.scale.y = lerp(model.scale.y, 0.8, 10.0 * delta)
+			if crouch <= 0.0:
+				lunge = 0.45
+				model.scale.y = 1.0
+				g.sfx.play("bark", 0.4, -6.0)
+		elif lunge > 0.0:
 			lunge -= delta
 			dir = n
 			speed = 10.0
 		elif cd <= 0.0 and d < 6.0:
-			lunge = 0.45
+			crouch = 0.35
 			cd = randf_range(2.0, 3.2)
-			g.sfx.play("bark", 0.4, -6.0)
+			telegraph(1.4)
 		else:
 			var tangent := Vector3(-n.z, 0, n.x) * circle
 			dir = (tangent + n * (d - 4.0) * 0.4).normalized()

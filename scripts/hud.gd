@@ -120,6 +120,14 @@ class HudDraw extends Control:
 				draw_line(c + Vector2(-18, 14), c + Vector2(12, -12), Color(0.9, 0.75, 0.5), 4.0)
 				draw_circle(c + Vector2(14, -14), 9, tip)
 				draw_circle(c + Vector2(14, -14), 4, Color.WHITE)
+			"ring":
+				draw_arc(c, 15, 0, TAU, 24, Color(0.95, 0.45, 0.75), 6.0)
+				draw_circle(c + Vector2(15, 0), 3, Color(1.0, 0.85, 0.3))
+				draw_circle(c + Vector2(-8, 13), 3, Color(0.4, 0.8, 1.0))
+			"hammer":
+				draw_line(c + Vector2(-12, 16), c + Vector2(8, -6), Color(0.6, 0.4, 0.25), 5.0)
+				draw_rect(Rect2(c + Vector2(-2, -20), Vector2(22, 14)), Color(0.55, 0.55, 0.62))
+				draw_rect(Rect2(c + Vector2(-2, -15), Vector2(22, 4)), Color(1.0, 0.55, 0.2))
 			"whistle":
 				draw_rect(Rect2(c + Vector2(-18, -6), Vector2(26, 12)), Color(0.85, 0.75, 0.4))
 				draw_circle(c + Vector2(10, 0), 9, Color(0.85, 0.75, 0.4))

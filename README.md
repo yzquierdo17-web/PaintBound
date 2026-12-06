@@ -6,6 +6,47 @@ wall-merge mechanic.
 
 All art, music and sound are generated in code, so the project has no asset files.
 
+## What's new in 0.6 (Act II: "The Unfinished")
+
+- **A new story arc.** After the ending, the **Curator** appears. He was the voice that drove Vaun, and he wants to frame Canvasia so it never changes again.
+  - He traps Brushwick in a painting. Brushwick keeps running his shop from inside the frame.
+  - He claims Pip as his runaway creation. Pip's past is revealed in the final dungeon.
+  - **Dash** the mailman confesses he has been the Curator's courier all along.
+  - **Kestrel**, a masked bounty-painter, duels you three times, then unmasks and joins you.
+- **Companions who fight beside you:**
+  - Mira throws paint bolts.
+  - Vaun's blade staggers enemies.
+  - Kestrel makes dashing slashes.
+- **Three new dungeons and a new region:**
+  - **Ashen Dunes**: a desert with an oasis, a lava river and a bandit-camp ambush.
+  - **Sandscar Ruins**:
+    - a collapsing-floor chase
+    - crystal switches you hit across a chasm
+    - **Scarabrass**: flip it with the ring as it rears up, then strike its belly
+  - **Cinder Forge**:
+    - lava walkways and wooden pegs
+    - Kestrel's second duel
+    - **Anvilos the Molten Golem**: hammer its white-hot foot, then strike the core
+    - a **lava escape** after the boss
+  - **Sunken Gallery** under Mirror Lake:
+    - the Hall of Frames, a boss rematch against an echo of Gelid
+    - **the Curator**, with three phases: reflect his bolts, hammer his giant Hand, then parry while the floor falls away
+    - a **flood escape** at the end
+- **Better combat:**
+  - 3-hit sword combos with a lunging finisher
+  - hit-stop, screen shake and rumble on hits
+  - attack out of a roll for a **roll-slash**
+  - **Ink Strike**: burst out of a wall mid-slash
+  - every enemy flashes a red **"!"** before it attacks
+- **New weapons:**
+  - the **Paint Ring**, a boomerang. It stuns enemies, hits far-off switches, cuts grass, fetches items, and can catch fire from a lit brazier.
+  - the **Forge Hammer**. Its shockwave stuns enemies, flips shelled ones, breaks rocks and flattens pegs.
+- **Tougher fights:**
+  - ambush arenas lock you in for waves of enemies
+  - gold **champion** enemies
+  - **Marshal Moss's bounty board** with five named champions to hunt (Big Gary, Sir Pinchy, Frostbite Fred, Dusty Dave, Anvil Annie)
+- A boss camera that keeps the boss in the shot. A scorpion enemy. New music tracks, plus rival, escape and final-battle themes.
+
 ## What's new in 0.5 (the Frostpeak update)
 
 - **Frostpeak**: a snowy mountain region north of the Paint Spring. The pass opens once you have the Sunstone. It has:
@@ -77,6 +118,9 @@ stones, and raises the **Gray Spire**, where the final battle waits.
 | Lock on (hold) | LT | ◎ (toggle) | F / Ctrl |
 | Shield (hold, tap just in time to parry) | RT | ⛨ | R / C |
 | Horse: gallop / get off | A / B | A / B | J / K |
+| Sword combo | A, A, A (third hit is a lunging finisher) | A | J |
+| Roll-slash | A during a roll | A | J |
+| Ink Strike (after Vaun teaches it) | A while merged in a wall | A | J |
 | Dodge roll | B while moving | B while moving | K / Shift while moving |
 | Lift / throw a pot | A at a pot, then A | A | J |
 | Pause menu | Start | II | Esc / P / Enter |
@@ -172,6 +216,25 @@ Settings can swap A and B. Touch controls hide while a controller is in use.
    - North hall: melt the ice cage around the Boss Key.
    - Rimewyrm: fire arrow into its mouth while it inhales, then sword.
 
+8. **Act II** (visit the village after the credits):
+   - Go south past the lake to the **Ashen Dunes**. Beat Kestrel outside the ruins.
+   - **Sandscar Ruins**:
+     - East wing: get the small key.
+     - West: outrun the collapse and grab the **Paint Ring**. Stand on the plate to open the way back.
+     - Ring both crystals across the chasm. Get the Boss Key.
+     - Scarabrass: ring it as it rears up, then attack its belly.
+   - Back in the dunes, Vaun joins and teaches the Ink Strike. Ring the crystal across the lava to open the forge gate.
+   - **Cinder Forge**:
+     - Cross the lava walkway (avoid the cracked lane) for the **Forge Hammer**.
+     - Pound the pegs. Clear the east ambush for the key.
+     - Beat Kestrel again to break the seal.
+     - Anvilos: wait for a stomp, hammer the glowing foot, then strike the core. Then run from the lava!
+   - In the village, Dash confesses and the lake-bridge seal breaks. Enter the **Sunken Gallery**:
+     - Kestrel joins after your third duel.
+     - The small key is in the east room. Pound the peg, then clear the Hall of Frames for the Boss Key.
+     - Ring the crystals to cross the chasm.
+     - The Curator: reflect his bolts, hammer the Hand, then parry. Then escape the flood!
+
 ## Build the APK
 
 Push to `main` on GitHub. `.github/workflows/android.yml` runs the gameplay tests, exports a debug
@@ -179,7 +242,7 @@ APK and uploads it as the **Paintbound-apk** artifact.
 
 ## Tests
 
-`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 139 checks:
+`godot --headless --script res://tests/run_tests.gd` plays through every system. It has 210 checks:
 - merging, sliding over pits and wrapping round corners
 - the shop, bombs and secrets
 - the grapple brush (to posts and into walls)
@@ -196,19 +259,27 @@ APK and uploads it as the **Paintbound-apk** artifact.
 - the Gray Spire, Vaun's kidnapping of Mira and theft of the stones, and both boss phases
 - shield block and parry, horse riding, Lost Hues and the archery range
 - Frostpeak and its temple: ice arrows, gliding blocks, braziers, melting ice, Gelid and the Rimewyrm
+- Act II:
+  - the twist, sword combos, enemy telegraphs and roll-slashes
+  - the dunes, ambush waves, the Paint Ring and the Forge Hammer
+  - the collapse and lava chases, crumbling tiles and the Ink Strike
+  - all three Kestrel duels, Scarabrass, Anvilos and the Curator's three phases
+  - the flood escape, Dash's confession, bounties and the finale
 - every boss, the ending and the music
 
 ## Layout
 
 | Area | Files |
 |---|---|
-| Core | `main.gd` (Game), `session.gd` (saves and settings), `story.gd`, `level_data.gd`, `level_builder.gd` |
+| Core | `main.gd` (Game), `session.gd` (saves and settings), `story.gd` (Act I), `story2.gd` (Act II, bounties), `level_data.gd`, `level_builder.gd` |
 | Hero | `player.gd`: movement, sword and spin, items, grapple, wall-merge |
 | Characters | `actors.gd`: the anime character builder, NPCs, enemy models; `npc.gd`; `pip.gd` |
-| Enemies | `brute.gd`, `spiker.gd`, `inkbug.gd`, `mage.gd`, `spitter.gd`, `dangler.gd`, `mimic.gd`, `wolf.gd`, `vaun_boss.gd` (models in `monsters.gd`), `blob.gd`, `sentry.gd`, `archer.gd`, `knight.gd`, `ghost.gd`, `bat.gd`, `warden.gd`, `wraith.gd`; `foe.gd` is the shared base |
+| Enemies | `brute.gd`, `spiker.gd`, `inkbug.gd`, `mage.gd`, `spitter.gd`, `dangler.gd`, `mimic.gd`, `wolf.gd`, `vaun_boss.gd` (models in `monsters.gd`), `blob.gd`, `sentry.gd`, `archer.gd`, `knight.gd`, `ghost.gd`, `bat.gd`, `warden.gd`, `wraith.gd`, `scorpion.gd`, `kestrel.gd` (rival); bosses `scarabrass.gd`, `anvilos.gd`, `curator.gd` + `curator_hand.gd`; `foe.gd` is the shared base (champions, telegraphs) |
+| Companions | `ally.gd` (Mira, Vaun, Kestrel) |
+| Set pieces | `ambush.gd` (enemy waves), `collapse.gd` (collapse / lava / flood chases), `crumble_tile.gd` |
 | Wildlife | `animal.gd` (behaviours), `critters.gd` (models), `fish_jump.gd` |
 | Puzzles and minigames | `block.gd`, `plate.gd`, `thrown.gd`, `fishing.gd`, `breakable.gd` |
-| World | `bush.gd`, `prop.gd`, `chest.gd`, `door.gd`, `bars.gd`, `eye_switch.gd`, `cracked_wall.gd`, `pickup.gd`, `arrow.gd`, `bomb.gd`, `bolt.gd` |
+| World | `bush.gd`, `prop.gd`, `chest.gd`, `door.gd`, `bars.gd`, `eye_switch.gd`, `cracked_wall.gd`, `pickup.gd`, `arrow.gd`, `bomb.gd`, `bolt.gd`, `paint_ring.gd`, `peg.gd`, `crystal_switch.gd` |
 | UI | `hud.gd`, `dialogue.gd` (live 3D portraits), `menus.gd`, `touch_controls.gd`, `input_setup.gd` |
 | Audio | `music.gd`, `sfx.gd` |
 | Shaders | `toon.gdshader`, `outline.gdshader`, `water.gdshader`, `foliage.gdshader` (wind) |

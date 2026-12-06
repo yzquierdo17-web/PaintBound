@@ -15,6 +15,9 @@ static func build(g: Game) -> void:
 	var water_st := SurfaceTool.new()
 	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var has_water := false
+	var lava_st := SurfaceTool.new()
+	lava_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_lava := false
 	_edges.clear()
 	for z in g.h:
 		for x in g.w:
@@ -53,6 +56,10 @@ static func build(g: Game) -> void:
 				_pit(g, st, c, WATER_DEPTH)
 				_water_quad(water_st, c)
 				has_water = true
+			elif ch == "-":
+				_pit(g, st, c, WATER_DEPTH)
+				_water_quad(lava_st, c, -0.35)
+				has_lava = true
 			elif ch == "S":
 				_spring(st, c)
 				_water_quad(water_st, c, 0.04)
@@ -81,6 +88,12 @@ static func build(g: Game) -> void:
 		mi.mesh = mesh
 		mi.material_override = m
 		g.add_child(mi)
+	if has_lava:
+		var lmi := MeshInstance3D.new()
+		lmi.mesh = lava_st.commit()
+		lmi.material_override = lava_material()
+		lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.add_child(lmi)
 	if has_water:
 		var wm := ShaderMaterial.new()
 		wm.shader = preload("res://shaders/water.gdshader")
@@ -95,6 +108,28 @@ static func build(g: Game) -> void:
 
 
 const WATER_DEPTH := 1.2
+static var _lava_mat: ShaderMaterial
+
+
+## Glowing, slowly churning lava.
+static func lava_material() -> ShaderMaterial:
+	if _lava_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled;
+void fragment() {
+	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float n = sin(w.x * 1.7 + TIME * 1.3) * sin(w.z * 1.9 - TIME * 0.9) + sin((w.x + w.z) * 0.7 + TIME * 0.6) * 0.6;
+	float crack = smoothstep(0.55, 0.95, n);
+	vec3 deep = vec3(0.75, 0.16, 0.04);
+	vec3 hot = vec3(1.0, 0.72, 0.2);
+	ALBEDO = mix(deep, hot, crack * 0.9 + 0.1);
+	EMISSION = ALBEDO * 1.4;
+}
+"""
+		_lava_mat = ShaderMaterial.new()
+		_lava_mat.shader = sh
+	return _lava_mat
 
 
 ## Cliff faces where this cell drops down to a lower neighbour, with an invisible
@@ -132,7 +167,7 @@ static func _cliffs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 		else:
 			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z0 + Game.S)
 		var nv := Vector3(d.x, 0, d.y)
-		var rock := Color(0.56, 0.46, 0.37) if g.theme == "field" else (Color(0.55, 0.6, 0.7) if g.theme == "snow" else Color(0.36, 0.33, 0.42))
+		var rock := Color(0.56, 0.46, 0.37) if g.theme == "field" else (Color(0.55, 0.6, 0.7) if g.theme == "snow" else (Color(0.7, 0.5, 0.32) if g.theme == "sand" else Color(0.36, 0.33, 0.42)))
 		rock = rock.lightened((_hash(c + d) - 0.5) * 0.1)
 		var y := bottom
 		var band := 0
@@ -141,7 +176,7 @@ static func _cliffs(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 			_quad(st, a + Vector3(0, y, 0), b + Vector3(0, y, 0), b + Vector3(0, y2, 0), a + Vector3(0, y2, 0), nv, rock.darkened(0.08 * (band % 2)))
 			y = y2
 			band += 1
-		var lip := Color(0.34, 0.6, 0.3) if g.theme == "field" else (Color(0.95, 0.97, 1.0) if g.theme == "snow" else rock.lightened(0.15))
+		var lip := Color(0.34, 0.6, 0.3) if g.theme == "field" else (Color(0.95, 0.97, 1.0) if g.theme == "snow" else (Color(0.92, 0.8, 0.55) if g.theme == "sand" else rock.lightened(0.15)))
 		_quad(st, a + Vector3(0, -0.18, 0), b + Vector3(0, -0.18, 0), b, a, nv, lip)
 		# ledge collider on the low side
 		var mid := (a + b) * 0.5 + Vector3(0, _yoff, 0)
@@ -220,6 +255,14 @@ static func palette(theme: String) -> Array:
 			return [Color(0.27, 0.35, 0.37), Color(0.24, 0.31, 0.33), Color(0.18, 0.24, 0.26), Color(0.3, 0.42, 0.48), Color(0.17, 0.24, 0.3), Color(0.2, 0.28, 0.33)]
 		"spire":
 			return [Color(0.46, 0.45, 0.5), Color(0.41, 0.4, 0.46), Color(0.22, 0.21, 0.26), Color(0.4, 0.38, 0.48), Color(0.24, 0.22, 0.3), Color(0.3, 0.28, 0.36)]
+		"sand":
+			return [Color(0.8, 0.66, 0.44), Color(0.76, 0.62, 0.41), Color(0.76, 0.62, 0.41), Color(0.72, 0.52, 0.34), Color(0.52, 0.36, 0.24), Color(0.95, 0.85, 0.62)]
+		"ruins":
+			return [Color(0.64, 0.53, 0.37), Color(0.58, 0.48, 0.34), Color(0.45, 0.36, 0.28), Color(0.7, 0.56, 0.38), Color(0.42, 0.32, 0.22), Color(0.9, 0.78, 0.5)]
+		"forge":
+			return [Color(0.36, 0.3, 0.3), Color(0.32, 0.27, 0.27), Color(0.18, 0.13, 0.13), Color(0.4, 0.3, 0.28), Color(0.2, 0.14, 0.12), Color(0.42, 0.3, 0.26)]
+		"gallery":
+			return [Color(0.46, 0.41, 0.52), Color(0.4, 0.36, 0.47), Color(0.24, 0.22, 0.32), Color(0.55, 0.5, 0.66), Color(0.3, 0.26, 0.4), Color(0.95, 0.82, 0.45)]
 		"snow":
 			return [Color(0.8, 0.84, 0.9), Color(0.77, 0.81, 0.88), Color(0.77, 0.81, 0.88), Color(0.55, 0.6, 0.7), Color(0.4, 0.44, 0.54), Color(0.95, 0.97, 1.0)]
 		"temple":
@@ -265,7 +308,7 @@ static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
 		var k := _hash(c * 7)
 		_box_top(st, Vector3(x0 + 0.3 + k, 0.01, z0 + 0.2), Vector3(x0 + 0.45 + k, 0.01, z0 + 1.6 - k * 0.5), Color(0.8, 0.9, 0.98))
 		return
-	if g.theme == "field" or g.theme == "snow":
+	if g.theme == "field" or g.theme == "snow" or g.theme == "sand":
 		var col: Color = (pal[0] if checker else pal[1]).lightened(v)
 		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), col)
 		return
@@ -319,7 +362,7 @@ static func _wall(g: Game, st: SurfaceTool, c: Vector2i) -> void:
 		else:
 			a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z1)
 		var nb := g.raw_at(c + d)
-		var bot := -Game.PIT_DEPTH if nb == "p" else (-WATER_DEPTH if nb == "~" or nb == "%" else 0.0)
+		var bot := -Game.PIT_DEPTH if nb == "p" else (-WATER_DEPTH if nb == "~" or nb == "%" or nb == "-" else 0.0)
 		bot += min(0.0, (g.level_of(c + d) - g.level_of(c)) * Game.LEVEL_H)
 		var y1 := 0.28
 		_quad(st, a + Vector3(0, bot, 0), b + Vector3(0, bot, 0), b + Vector3(0, y1, 0), a + Vector3(0, y1, 0), n, base)
@@ -342,7 +385,8 @@ static func _pit(g: Game, st: SurfaceTool, c: Vector2i, depth: float) -> void:
 	var z1 := z0 + Game.S
 	var d := -depth
 	var water := g.raw_at(c) == "~" or g.raw_at(c) == "%"
-	_quad(st, Vector3(x0, d, z0), Vector3(x1, d, z0), Vector3(x1, d, z1), Vector3(x0, d, z1), Vector3.UP, Color(0.18, 0.3, 0.35) if water else Color(0.03, 0.02, 0.05))
+	var lava := g.raw_at(c) == "-"
+	_quad(st, Vector3(x0, d, z0), Vector3(x1, d, z0), Vector3(x1, d, z1), Vector3(x0, d, z1), Vector3.UP, Color(0.5, 0.12, 0.03) if lava else (Color(0.18, 0.3, 0.35) if water else Color(0.03, 0.02, 0.05)))
 	# inner pit walls facing into the pit where the neighbour is floor
 	var sides := {
 		Vector2i(0, -1): [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(0, 0, 1)],
@@ -352,7 +396,7 @@ static func _pit(g: Game, st: SurfaceTool, c: Vector2i, depth: float) -> void:
 	}
 	for dir in sides:
 		var nb := g.raw_at(c + dir)
-		if nb == "p" or nb == "~" or nb == "%" or Game.is_wallish(nb):
+		if nb == "p" or nb == "~" or nb == "%" or nb == "-" or Game.is_wallish(nb):
 			continue
 		var s: Array = sides[dir]
 		var a: Vector3 = s[0]

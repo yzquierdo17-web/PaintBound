@@ -78,6 +78,26 @@ const VAUN := {
 	"iris": Color(0.5, 0.5, 0.55), "outfit": Color(0.3, 0.3, 0.34), "trim": Color(0.85, 0.85, 0.88),
 	"scarf": Color(0.5, 0.5, 0.55),
 }
+const KESTREL := {
+	"name": "Kestrel", "style": "twintail", "hair": Color(0.15, 0.2, 0.28), "hair_dark": Color(0.08, 0.1, 0.16),
+	"iris": Color(0.95, 0.35, 0.3), "outfit": Color(0.18, 0.45, 0.48), "trim": Color(0.95, 0.85, 0.6),
+	"scarf": Color(0.9, 0.3, 0.25), "ribbon": Color(0.9, 0.3, 0.25), "sword": true,
+}
+const CURATOR := {
+	"name": "The Curator", "style": "elder", "hair": Color(0.95, 0.95, 0.97), "hair_dark": Color(0.8, 0.8, 0.85),
+	"iris": Color(0.85, 0.7, 0.3), "outfit": Color(0.92, 0.9, 0.86), "trim": Color(0.85, 0.7, 0.3),
+	"apron": Color(0.3, 0.28, 0.35), "glasses": true, "eye_size": 0.7, "scale": 1.2,
+}
+const OMAR := {
+	"name": "Omar", "style": "farmer", "hair": Color(0.2, 0.15, 0.12), "hair_dark": Color(0.12, 0.08, 0.06),
+	"iris": Color(0.4, 0.3, 0.2), "outfit": Color(0.9, 0.75, 0.45), "trim": Color(0.75, 0.3, 0.25),
+	"apron": Color(0.8, 0.45, 0.3), "beard": true,
+}
+const MOSS := {
+	"name": "Marshal Moss", "style": "fisher", "hair": Color(0.55, 0.42, 0.3), "hair_dark": Color(0.4, 0.3, 0.2),
+	"iris": Color(0.3, 0.5, 0.35), "outfit": Color(0.55, 0.38, 0.22), "trim": Color(1.0, 0.82, 0.3),
+	"beard": true, "scale": 1.05,
+}
 
 const SKIN := Color(1.0, 0.86, 0.74)
 const PANTS := Color(0.22, 0.2, 0.3)
@@ -118,6 +138,14 @@ static func spec_for(id: String) -> Dictionary:
 			return FJELL
 		"mira_captive":
 			return MIRA
+		"kestrel":
+			return KESTREL
+		"curator":
+			return CURATOR
+		"omar":
+			return OMAR
+		"moss":
+			return MOSS
 	if id.begins_with("folk"):
 		return folk(id)
 	return ROOK
