@@ -6,6 +6,21 @@ wall-merge mechanic.
 
 All art, music and sound are generated in code, so the project has no asset files.
 
+## What's new in 0.7 (greener world, better characters)
+
+- **Grass everywhere**: a swaying carpet of grass blades covers every meadow. It is drawn in one batch, so it stays cheap on phones. Each blade is shaded darker at the root, and the colours vary. The dunes get dry grass and the snow gets frosty tufts.
+- **Many more tall-grass patches to cut**, and extra trees scattered through the fields.
+- **New tree types**: birches, autumn trees (with fallen leaves) and big oaks with roots and undergrowth, alongside the cherry trees.
+- **Forest edges**: thick woods now line the borders of the fields and Frostpeak (snowy pines there), so the world no longer ends at a cliff.
+- **Better characters**:
+  - glossy "angel ring" highlights on hair
+  - shaded irises with a bright lower ring, plus flicked lashes and a lower lash line
+  - ears, a small smile and a neck
+  - mitten hands with thumbs
+  - boots with cuffs, a belt pouch, and a shoulder guard for sword users
+  - leather gloves and boots for Rook, black ones for Kestrel
+  - companions now breathe and blink
+
 ## What's new in 0.6 (Act II: "The Unfinished")
 
 - **A new story arc.** After the ending, the **Curator** appears. He was the voice that drove Vaun, and he wants to frame Canvasia so it never changes again.

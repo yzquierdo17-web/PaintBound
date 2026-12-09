@@ -661,6 +661,8 @@ func _spawn(spawns: Array) -> void:
 	_build_champions()
 	_build_roofs()
 	_build_grass()
+	_build_lawn()
+	_build_forest_edge()
 	_build_flowers()
 	_build_water_life()
 
@@ -875,6 +877,98 @@ func _build_grass() -> void:
 
 
 const FOLIAGE := preload("res://shaders/foliage.gdshader")
+
+
+## A carpet of short swaying grass over every open meadow cell (one draw call).
+func _build_lawn() -> void:
+	if not (theme == "field" or theme == "sand" or theme == "snow"):
+		return
+	var per := 5 if theme == "field" else 2
+	var cells := []
+	for z in h:
+		for x in w:
+			var c := Vector2i(x, z)
+			var ch := raw_at(c)
+			if ch == "," or (ch == ":" and theme == "field" and (x * 7 + z * 13) % 5 == 0):
+				if theme != "field" and (x * 31 + z * 17) % 3 != 0:
+					continue
+				cells.append(c)
+	if cells.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Models.grass_tuft()
+	var n := 0
+	var greens: Array
+	match theme:
+		"sand":
+			greens = [Color(0.62, 0.6, 0.32), Color(0.7, 0.62, 0.36), Color(0.5, 0.55, 0.3)]
+		"snow":
+			greens = [Color(0.55, 0.65, 0.6), Color(0.7, 0.78, 0.78)]
+		_:
+			greens = [Color(0.32, 0.62, 0.27), Color(0.38, 0.68, 0.3), Color(0.28, 0.56, 0.25), Color(0.45, 0.7, 0.32)]
+	mm.instance_count = cells.size() * per
+	for c in cells:
+		var path := raw_at(c) == ":"
+		for j in per:
+			var off := Vector3(randf_range(-0.95, 0.95), 0, randf_range(-0.95, 0.95))
+			var hs := randf_range(0.35, 0.7) * (0.6 if path else 1.0)
+			var t := Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(randf_range(0.7, 1.1), hs, randf_range(0.7, 1.1))), cell_center(c) + off)
+			mm.set_instance_transform(n, t)
+			mm.set_instance_color(n, (greens[randi() % greens.size()] as Color).lightened(randf_range(-0.06, 0.08)))
+			n += 1
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var gm := ShaderMaterial.new()
+	gm.shader = FOLIAGE
+	gm.set_shader_parameter("use_color", true)
+	gm.set_shader_parameter("root_shade", 0.4)
+	gm.set_shader_parameter("sway", 0.07)
+	mi.material_override = gm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## Dense woods beyond the map's edges, so the meadows feel tucked inside a real forest.
+func _build_forest_edge() -> void:
+	if not (theme == "field" or theme == "snow"):
+		return
+	var spots := []
+	# the 2-cell rock border and a 7-cell ring outside the map
+	for z in range(-7, h + 7):
+		for x in range(-7, w + 7):
+			var inside := x >= 0 and z >= 0 and x < w and z < h
+			if inside:
+				if x >= 2 and z >= 2 and x < w - 2 and z < h - 2:
+					continue
+				if raw_at(Vector2i(x, z)) != "#":
+					continue
+			if (x * 13 + z * 7) % 3 == 0 and inside:
+				continue
+			spots.append(Vector3(x * S + S * 0.5 + randf_range(-0.7, 0.7), 0.0, z * S + S * 0.5 + randf_range(-0.7, 0.7)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Models.forest_tree(theme == "snow")
+	mm.instance_count = spots.size()
+	var tints := [Color(1, 1, 1), Color(0.9, 1.0, 0.85), Color(1.05, 1.05, 0.9), Color(0.85, 0.95, 0.95)]
+	var y0 := 0.0
+	for i in spots.size():
+		var sp: Vector3 = spots[i]
+		var gc := Vector2i(clampi(int(sp.x / S), 0, w - 1), clampi(int(sp.z / S), 0, h - 1))
+		y0 = cell_center(gc).y
+		var sc := randf_range(0.9, 1.45)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(sc, sc * randf_range(0.9, 1.2), sc)), Vector3(sp.x, y0 + (WALL_H if raw_at(gc) == "#" else 0.0) - 0.1, sp.z)))
+		mm.set_instance_color(i, tints[randi() % tints.size()])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var mt: ShaderMaterial = Models.mat(Color(1, 1, 1)).duplicate()
+	mt.set_shader_parameter("use_vertex_color", true)
+	mt.next_pass = null
+	mi.material_override = mt
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 ## Pitched roofs (with a chimney puffing smoke) over every block of house walls.

@@ -101,10 +101,23 @@ func _tree() -> void:
 	if Game.inst.theme == "sand":
 		_cactus(r)
 		return
-	if randf() < 0.25:
+	var roll := randf()
+	if roll < 0.2:
 		_cherry(r)
 		return
+	if roll < 0.35:
+		_birch(r)
+		return
+	if roll < 0.42:
+		_autumn(r)
+		return
 	var trunk := Models.mat(Color(0.5, 0.33, 0.2))
+	# roots and a little undergrowth at the foot of the tree
+	for i in 3:
+		var a := randf() * TAU
+		Models.part(self, Models.box(Vector3(0.14, 0.12, 0.5)), trunk, Vector3(cos(a) * 0.25, 0.05, sin(a) * 0.25), Vector3(0.3, -a + PI / 2, 0))
+	if randf() < 0.6:
+		Models.part(self, Models.sphere(0.42, 8, 5), Models.mat(Color(0.25, 0.5, 0.25)), Vector3(0.55, 0.22, 0.35), Vector3.ZERO, Vector3(1.2, 0.7, 1.0))
 	Models.part(self, Models.cyl(0.18, 0.26, 1.0, 8), trunk, Vector3(0, 0.5, 0))
 	var leaf := Color(0.3, 0.62, 0.3).lerp(Color(0.4, 0.7, 0.3), randf())
 	Models.part(self, Models.sphere(0.95 * r, 12, 7), Models.mat(leaf), Vector3(0, 1.55, 0), Vector3.ZERO, Vector3(1, 0.85, 1))
@@ -114,6 +127,29 @@ func _tree() -> void:
 		for i in 3:
 			var a := randf() * TAU
 			Models.part(self, Models.sphere(0.09), Models.mat(Color(0.95, 0.3, 0.3), 0.3), Vector3(cos(a) * 0.8, 1.5 + randf() * 0.6, sin(a) * 0.8))
+	rotation.y = randf() * TAU
+
+
+func _birch(r: float) -> void:
+	var bark := Models.mat(Color(0.92, 0.9, 0.86))
+	Models.part(self, Models.cyl(0.13, 0.17, 2.0, 8), bark, Vector3(0, 1.0, 0))
+	for i in 4:
+		Models.part(self, Models.box(Vector3(0.12, 0.04, 0.03)), Models.mat(Color(0.15, 0.13, 0.12), 0.0, false), Vector3(0.0, 0.35 + i * 0.4, 0.16), Vector3(0, randf_range(-0.6, 0.6), 0))
+	var leaf := Color(0.5, 0.72, 0.32).lerp(Color(0.62, 0.78, 0.35), randf())
+	Models.part(self, Models.sphere(0.75 * r, 12, 7), Models.mat(leaf), Vector3(0, 2.25, 0), Vector3.ZERO, Vector3(0.9, 1.25, 0.9))
+	Models.part(self, Models.sphere(0.5 * r, 10, 6), Models.mat(leaf.lightened(0.12)), Vector3(0.15, 2.9, 0.1))
+	rotation.y = randf() * TAU
+
+
+func _autumn(r: float) -> void:
+	var trunk := Models.mat(Color(0.45, 0.3, 0.2))
+	Models.part(self, Models.cyl(0.18, 0.26, 1.1, 8), trunk, Vector3(0, 0.55, 0))
+	var leaf: Color = [Color(0.95, 0.5, 0.18), Color(0.9, 0.3, 0.2), Color(0.98, 0.72, 0.25)][randi() % 3]
+	Models.part(self, Models.sphere(0.95 * r, 12, 7), Models.mat(leaf), Vector3(0, 1.6, 0), Vector3.ZERO, Vector3(1, 0.85, 1))
+	Models.part(self, Models.sphere(0.65 * r, 12, 7), Models.mat(leaf.lightened(0.15)), Vector3(-0.2, 2.2, 0.1), Vector3.ZERO, Vector3(1, 0.85, 1))
+	for i in 4:
+		var a := randf() * TAU
+		Models.part(self, Models.box(Vector3(0.12, 0.02, 0.1)), Models.mat(leaf, 0.0, false), Vector3(cos(a) * randf_range(0.6, 1.2), 0.03, sin(a) * randf_range(0.6, 1.2)), Vector3(0, a, 0))
 	rotation.y = randf() * TAU
 
 

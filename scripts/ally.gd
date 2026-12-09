@@ -82,6 +82,10 @@ func _physics_process(delta: float) -> void:
 	var sw := sin(_t * 12.0) * 0.7 * minf(1.0, velocity.length() / 3.0)
 	legs[0].rotation.x = sw
 	legs[1].rotation.x = -sw
+	rig["body"].scale.y = 1.0 + sin(_t * 2.4) * 0.015
+	var blink := fmod(_t + float(ally_id.length()), 3.7) < 0.12
+	for e in rig["eyes"]:
+		e.scale.y = 0.15 if blink else 1.0
 	_quip -= delta
 	if _quip <= 0.0:
 		_quip = randf_range(16.0, 28.0)

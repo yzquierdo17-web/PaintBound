@@ -151,9 +151,15 @@ static func anime_eye(parent: Node3D, pos: Vector3, side: float, iris: Color, si
 	part(eye, s, mat(Color(0.05, 0.03, 0.08), 0.0, false), Vector3(0, 0.005, 0.024), Vector3.ZERO, Vector3(0.3, 0.55, 0.2))
 	part(eye, sphere(0.032, 8, 5), mat(Color.WHITE, 1.2, false), Vector3(-side * 0.025, 0.045, 0.034))
 	part(eye, sphere(0.016, 6, 4), mat(Color.WHITE, 1.2, false), Vector3(side * 0.03, -0.04, 0.034))
-	# upper lash line
-	part(eye, box(Vector3(0.19, 0.035, 0.03)), mat(Color(0.08, 0.05, 0.1), 0.0, false), Vector3(0, 0.115, 0.012), Vector3(0, 0, -side * 0.18))
-	part(eye, box(Vector3(0.05, 0.03, 0.03)), mat(Color(0.08, 0.05, 0.1), 0.0, false), Vector3(side * 0.095, 0.1, 0.005), Vector3(0, 0, -side * 0.8))
+	# iris shading: darker under the upper lid, a bright ring of colour lower down
+	part(eye, s, mat(iris.darkened(0.6), 0.0, false), Vector3(0, 0.055, 0.02), Vector3.ZERO, Vector3(0.62, 0.38, 0.2))
+	part(eye, s, mat(iris.lightened(0.5), 0.6, false), Vector3(0, -0.075, 0.021), Vector3.ZERO, Vector3(0.38, 0.16, 0.2))
+	# upper lash line, a flicked outer lash and a soft lower line
+	var lash := mat(Color(0.08, 0.05, 0.1), 0.0, false)
+	part(eye, box(Vector3(0.2, 0.038, 0.03)), lash, Vector3(0, 0.115, 0.012), Vector3(0, 0, -side * 0.18))
+	part(eye, box(Vector3(0.05, 0.03, 0.03)), lash, Vector3(side * 0.095, 0.1, 0.005), Vector3(0, 0, -side * 0.8))
+	part(eye, box(Vector3(0.06, 0.022, 0.025)), lash, Vector3(side * 0.12, 0.125, 0.0), Vector3(0, 0, side * 0.6))
+	part(eye, box(Vector3(0.09, 0.012, 0.02)), mat(Color(0.35, 0.2, 0.25), 0.0, false), Vector3(side * 0.02, -0.118, 0.012), Vector3(0, 0, side * 0.12))
 	return eye
 
 
@@ -388,6 +394,39 @@ static func torch() -> Dictionary:
 
 # ---------------------------------------------------------------- new props & items
 ## A few grass blades as one small mesh (used in a MultiMesh).
+## One merged low-poly tree (trunk + three canopy blobs) with vertex colours,
+## for big MultiMesh forests. Pines when `pine` is true (snow-dusted).
+static func forest_tree(pine := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := Color(0.45, 0.3, 0.19)
+	_add_mesh(st, cyl(0.2, 0.28, 1.4, 7), Transform3D(Basis(), Vector3(0, 0.7, 0)), trunk)
+	if pine:
+		for i in 4:
+			var r := 1.25 - i * 0.27
+			_add_mesh(st, cyl(0.0, r, 1.1, 8), Transform3D(Basis(), Vector3(0, 1.4 + i * 0.68, 0)), Color(0.2, 0.42, 0.3).lightened(i * 0.04))
+			_add_mesh(st, cyl(0.0, r * 0.75, 0.45, 8), Transform3D(Basis(), Vector3(0, 1.62 + i * 0.68, 0)), Color(0.93, 0.95, 1.0))
+	else:
+		var leaf := Color(0.28, 0.56, 0.27)
+		_add_mesh(st, sphere(1.25, 10, 6), Transform3D(Basis().scaled(Vector3(1, 0.85, 1)), Vector3(0, 2.0, 0)), leaf)
+		_add_mesh(st, sphere(0.9, 10, 6), Transform3D(Basis().scaled(Vector3(1, 0.85, 1)), Vector3(0.45, 2.75, 0.2)), leaf.lightened(0.1))
+		_add_mesh(st, sphere(0.75, 10, 6), Transform3D(Basis().scaled(Vector3(1, 0.85, 1)), Vector3(-0.5, 2.55, -0.3)), leaf.darkened(0.08))
+		_add_mesh(st, sphere(0.5, 8, 5), Transform3D(Basis(), Vector3(0.05, 3.3, 0.1)), leaf.lightened(0.2))
+	return st.commit()
+
+
+static func _add_mesh(st: SurfaceTool, mesh: PrimitiveMesh, xf: Transform3D, col: Color) -> void:
+	var arr := mesh.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var nb := xf.basis.inverse().transposed()
+	for i in idx:
+		st.set_color(col)
+		st.set_normal((nb * norms[i]).normalized())
+		st.add_vertex(xf * verts[i])
+
+
 static func grass_tuft() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

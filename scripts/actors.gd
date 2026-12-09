@@ -6,6 +6,7 @@ const ROOK := {
 	"name": "Rook", "style": "spiky", "hair": Color(0.95, 0.5, 0.2), "hair_dark": Color(0.7, 0.3, 0.12),
 	"iris": Color(0.15, 0.6, 0.8), "outfit": Color(0.18, 0.42, 0.85), "trim": Color(0.95, 0.93, 0.88),
 	"scarf": Color(0.9, 0.18, 0.22), "sword": true, "shield": true,
+	"gloves": Color(0.5, 0.33, 0.2), "boots": Color(0.38, 0.24, 0.14),
 }
 const MIRA := {
 	"name": "Mira", "style": "twintail", "hair": Color(0.88, 0.36, 0.66), "hair_dark": Color(0.62, 0.2, 0.5),
@@ -82,6 +83,7 @@ const KESTREL := {
 	"name": "Kestrel", "style": "twintail", "hair": Color(0.15, 0.2, 0.28), "hair_dark": Color(0.08, 0.1, 0.16),
 	"iris": Color(0.95, 0.35, 0.3), "outfit": Color(0.18, 0.45, 0.48), "trim": Color(0.95, 0.85, 0.6),
 	"scarf": Color(0.9, 0.3, 0.25), "ribbon": Color(0.9, 0.3, 0.25), "sword": true,
+	"gloves": Color(0.12, 0.12, 0.16), "boots": Color(0.15, 0.15, 0.2),
 }
 const CURATOR := {
 	"name": "The Curator", "style": "elder", "hair": Color(0.95, 0.95, 0.97), "hair_dark": Color(0.8, 0.8, 0.85),
@@ -171,7 +173,11 @@ static func character(spec: Dictionary) -> Dictionary:
 		hip.position = Vector3(sx, 0.42, 0)
 		body.add_child(hip)
 		Models.part(hip, Models.capsule(0.075, 0.34), m(PANTS if style != "bun" else outfit.darkened(0.2)), Vector3(0, -0.16, 0))
-		Models.part(hip, Models.box(Vector3(0.14, 0.13, 0.22)), m(LEATHER), Vector3(0, -0.34, 0.03))
+		# boots: rounded toe, shaft and a folded cuff
+		var boot: Color = spec.get("boots", LEATHER)
+		Models.part(hip, Models.cyl(0.082, 0.078, 0.14, 10), m(boot), Vector3(0, -0.29, 0))
+		Models.part(hip, Models.sphere(0.09, 10, 6), m(boot), Vector3(0, -0.36, 0.05), Vector3.ZERO, Vector3(0.95, 0.6, 1.45))
+		Models.part(hip, Models.cyl(0.09, 0.09, 0.04, 10), m(boot.lightened(0.25), 0.0, false), Vector3(0, -0.215, 0))
 		legs.append(hip)
 	# torso: robes for the elders, a tunic for everyone else
 	if style == "elder" or style == "bun":
@@ -183,6 +189,9 @@ static func character(spec: Dictionary) -> Dictionary:
 		Models.part(body, Models.cyl(0.195, 0.2, 0.06, 12), m(LEATHER), Vector3(0, 0.55, 0))
 		Models.part(body, Models.box(Vector3(0.09, 0.07, 0.04)), m(GOLD, 0.2), Vector3(0, 0.55, 0.2))
 		Models.part(body, Models.box(Vector3(0.05, 0.3, 0.02)), m(trim), Vector3(0, 0.68, 0.17), Vector3(-0.15, 0, 0))
+		# belt pouch and a little side bag strap
+		Models.part(body, Models.box(Vector3(0.09, 0.09, 0.06)), m(LEATHER.lightened(0.1)), Vector3(-0.17, 0.52, 0.1), Vector3(0, 0.5, 0))
+		Models.part(body, Models.box(Vector3(0.04, 0.02, 0.065)), m(GOLD, 0.2, false), Vector3(-0.17, 0.55, 0.13), Vector3(0, 0.5, 0))
 	if spec.has("apron"):
 		Models.part(body, Models.box(Vector3(0.32, 0.46, 0.04)), m(spec["apron"]), Vector3(0, 0.5, 0.25), Vector3(-0.12, 0, 0))
 		Models.part(body, Models.box(Vector3(0.12, 0.1, 0.02)), m(spec["apron"].darkened(0.2)), Vector3(0.06, 0.45, 0.28), Vector3(-0.12, 0, 0))
@@ -209,11 +218,16 @@ static func character(spec: Dictionary) -> Dictionary:
 		Models.part(sh, Models.sphere(0.085), m(outfit), Vector3.ZERO)
 		Models.part(sh, Models.capsule(0.06, 0.28), m(outfit), Vector3(side * 0.02, -0.13, 0), Vector3(0, 0, side * 0.15))
 		Models.part(sh, Models.cyl(0.065, 0.065, 0.06, 10), m(trim), Vector3(side * 0.04, -0.24, 0), Vector3(0, 0, side * 0.15))
-		Models.part(sh, Models.sphere(0.06), m(SKIN), Vector3(side * 0.05, -0.3, 0))
+		var glove: Color = spec.get("gloves", SKIN)
+		Models.part(sh, Models.sphere(0.06, 10, 6), m(glove), Vector3(side * 0.05, -0.31, 0), Vector3.ZERO, Vector3(0.9, 1.15, 0.85))
+		Models.part(sh, Models.sphere(0.025, 6, 4), m(glove, 0.0, false), Vector3(side * 0.02, -0.29, 0.05))
 		sh.rotation.z = side * 0.12
 		arms.append(sh)
 	var arm_r: Node3D = arms[0]
 	var arm_l: Node3D = arms[1]
+	if spec.get("sword", false):
+		Models.part(arm_l, Models.sphere(0.11, 12, 6), m(STEEL.darkened(0.15), 0.1), Vector3(0.02, 0.03, 0), Vector3(0, 0, -0.3), Vector3(1.0, 0.6, 1.0))
+		Models.part(arm_l, Models.cyl(0.112, 0.112, 0.025, 12), m(GOLD, 0.2, false), Vector3(0.02, 0.0, 0), Vector3(0, 0, -0.3))
 	if spec.get("shield", false):
 		var shield := Node3D.new()
 		shield.position = Vector3(0.09, -0.3, 0.06)
@@ -228,6 +242,7 @@ static func character(spec: Dictionary) -> Dictionary:
 		Models.part(br, Models.cyl(0.03, 0.03, 0.9, 8), m(Color(0.55, 0.32, 0.18)), Vector3(0, 0.25, 0))
 		Models.part(br, Models.cyl(0.05, 0.045, 0.08, 8), m(GOLD), Vector3(0, -0.22, 0))
 		Models.part(br, Models.cyl(0.06, 0.0, 0.22, 8), m(spec["hair"]), Vector3(0, -0.37, 0), Vector3(PI, 0, 0))
+	Models.part(body, Models.cyl(0.06, 0.07, 0.12, 10), m(SKIN.darkened(0.05)), Vector3(0, 0.93, 0.0))
 	# head
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.17, 0.01)
@@ -254,8 +269,14 @@ static func character(spec: Dictionary) -> Dictionary:
 			Models.part(head, ring, m(GOLD, 0.2, false), Vector3(side * 0.13, -0.03, 0.31), Vector3(PI / 2, 0, 0))
 	if spec.get("glasses", false):
 		Models.part(head, Models.box(Vector3(0.07, 0.015, 0.015)), m(GOLD, 0.2, false), Vector3(0, -0.01, 0.33))
-	Models.part(head, Models.box(Vector3(0.07, 0.018, 0.02)), m(Color(0.5, 0.18, 0.2), 0.0, false), Vector3(0, -0.16, 0.315))
-	Models.part(head, Models.box(Vector3(0.03, 0.012, 0.012)), m(Color(0.85, 0.6, 0.5), 0.0, false), Vector3(0, -0.085, 0.33))
+	# a small cat-like smile, a hint of a nose, and ears peeking from the hair
+	var lip := m(Color(0.45, 0.16, 0.2), 0.0, false)
+	for sx in [-1.0, 1.0]:
+		Models.part(head, Models.box(Vector3(0.045, 0.016, 0.02)), lip, Vector3(sx * 0.02, -0.162, 0.315), Vector3(0, 0, -sx * 0.4))
+	Models.part(head, Models.sphere(0.02, 6, 4), m(Color(1.0, 0.6, 0.6), 0.1, false), Vector3(0, -0.17, 0.31), Vector3.ZERO, Vector3(1.4, 0.5, 0.4))
+	Models.part(head, Models.box(Vector3(0.028, 0.012, 0.012)), m(Color(0.88, 0.62, 0.52), 0.0, false), Vector3(0, -0.085, 0.335))
+	for sx in [-1.0, 1.0]:
+		Models.part(head, Models.sphere(0.06, 8, 5), m(SKIN), Vector3(sx * 0.33, -0.04, -0.01), Vector3.ZERO, Vector3(0.45, 0.8, 0.6))
 	var ahoge: Node3D = null
 	match style:
 		"spiky":
@@ -302,8 +323,19 @@ static func character(spec: Dictionary) -> Dictionary:
 
 
 static func _dome(head: Node3D, hair: Color, hd: Color) -> void:
-	Models.part(head, Models.hemi(0.365), m(hair), Vector3(0, 0.02, -0.01), Vector3(-0.45, 0, 0))
-	Models.part(head, Models.hemi(0.35), m(hd), Vector3(0, -0.02, -0.03), Vector3(-1.75, 0, 0))
+	Models.part(head, Models.hemi(0.365, 18, 8), m(hair), Vector3(0, 0.02, -0.01), Vector3(-0.45, 0, 0))
+	Models.part(head, Models.hemi(0.35, 18, 8), m(hd), Vector3(0, -0.02, -0.03), Vector3(-1.75, 0, 0))
+	_shine(head, hair)
+
+
+## The anime "angel ring": a glossy highlight band across the top of the hair.
+static func _shine(head: Node3D, hair: Color) -> void:
+	var t := TorusMesh.new()
+	t.inner_radius = 0.215
+	t.outer_radius = 0.238
+	t.rings = 24
+	t.ring_segments = 4
+	Models.part(head, t, m(hair.lightened(0.32), 0.15, false), Vector3(0, 0.27, -0.09), Vector3(-0.45, 0, 0), Vector3(1.05, 1.0, 1.0))
 
 
 static func _hair_spiky(head: Node3D, hair: Color, hd: Color) -> void:
