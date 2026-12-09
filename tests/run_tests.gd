@@ -491,10 +491,18 @@ func _run() -> void:
 	check(g.player.carrying == null and flying == 0, "threw the pot and it smashed")
 	# dodge roll
 	place(Vector2i(20, 16), Vector3.ZERO, Vector3(1, 0, 0))
+	for e in get_nodes_in_group_list("enemy"):
+		if e.global_position.distance_to(g.player.global_position) < 12.0:
+			e.queue_free()
+	await frames(2)
 	var x0 := g.player.global_position.x
 	g.player._start_roll(Vector3(1, 0, 0))
 	check(g.player.invuln > 0.0, "rolling makes Rook briefly invulnerable")
 	await secs(0.5)
+	for i in 30:
+		if g.player.st == Player.St.NORMAL:
+			break
+		await physics_frame
 	check(g.player.global_position.x - x0 > 2.5 and g.player.st == Player.St.NORMAL, "dodge roll covers ground (%.1f m)" % (g.player.global_position.x - x0))
 	# lock-on (clear wandering enemies so the wolf is the nearest)
 	for e in get_nodes_in_group_list("enemy"):
