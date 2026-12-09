@@ -6,6 +6,27 @@ wall-merge mechanic.
 
 All art, music and sound are generated in code, so the project has no asset files.
 
+## What's new in 0.8 (painted ground)
+
+- **A new ground shader** (`shaders/ground.gdshader`) replaces the flat checkerboard.
+  - A small per-level map of paths, tall grass and water edges is blended smoothly, so dirt roads fade into the grass with ragged, worn edges.
+  - The meadows get sunny and mossy patches, clover clumps, bare earth and damp banks.
+- **Gentle bumps**: meadows, dunes and snowfields dip and roll a little. This is only visual and never changes where you walk.
+- **Ground clutter**, one batch per kind:
+  - pebbles and flat stones on the roads
+  - clover and tiny wildflowers
+  - fallen leaves, mushrooms and twigs under the trees
+  - bones and twigs in the desert
+- **Each region has its own ground**:
+  - wind ripples in the dune sand
+  - blue snow drifts with glitter
+  - cooled lava crust with glowing seams in the Cinder Forge
+  - marble veins and gold inlay in the Sunken Gallery
+  - frost on the temple tiles
+  - drifted sand in the ruins
+  - moss in the keep and crypt
+- **Dungeon floors** now mix big slabs, quartered tiles and offset bricks, with hairline cracks and rubble along the walls. Red runner rugs lead in from each entrance, and the Sunken Gallery has a purple one.
+
 ## What's new in 0.7 (greener world, better characters)
 
 - **Grass everywhere**: a swaying carpet of grass blades covers every meadow. It is drawn in one batch, so it stays cheap on phones. Each blade is shaded darker at the root, and the colours vary. The dunes get dry grass and the snow gets frosty tufts.
@@ -297,4 +318,4 @@ APK and uploads it as the **Paintbound-apk** artifact.
 | World | `bush.gd`, `prop.gd`, `chest.gd`, `door.gd`, `bars.gd`, `eye_switch.gd`, `cracked_wall.gd`, `pickup.gd`, `arrow.gd`, `bomb.gd`, `bolt.gd`, `paint_ring.gd`, `peg.gd`, `crystal_switch.gd` |
 | UI | `hud.gd`, `dialogue.gd` (live 3D portraits), `menus.gd`, `touch_controls.gd`, `input_setup.gd` |
 | Audio | `music.gd`, `sfx.gd` |
-| Shaders | `toon.gdshader`, `outline.gdshader`, `water.gdshader`, `foliage.gdshader` (wind) |
+| Shaders | `toon.gdshader`, `outline.gdshader`, `water.gdshader`, `foliage.gdshader` (wind), `ground.gdshader` (painted ground) |

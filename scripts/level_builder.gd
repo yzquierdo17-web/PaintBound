@@ -10,6 +10,7 @@ static var _edges: Array = []   # cliff colliders: [center, size]
 
 static func build(g: Game) -> void:
 	var chunks := {}
+	var gchunks := {}
 	var bodies := {}
 	var m := Models.world_mat()
 	var water_st := SurfaceTool.new()
@@ -28,6 +29,11 @@ static func build(g: Game) -> void:
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
 				chunks[ck] = st
 			var st: SurfaceTool = chunks[ck]
+			if not gchunks.has(ck):
+				var gs := SurfaceTool.new()
+				gs.begin(Mesh.PRIMITIVE_TRIANGLES)
+				gchunks[ck] = gs
+			_gst = gchunks[ck]
 			var ch := g.raw_at(c)
 			_yoff = g.level_of(c) * Game.LEVEL_H
 			if g.is_stair(c) and not Game.is_wallish(ch):
@@ -79,6 +85,15 @@ static func build(g: Game) -> void:
 			cs.shape = sh
 			cs.position = e[0]
 			eb.add_child(cs)
+	var gm := ground_material(g)
+	for ck in gchunks:
+		var gmesh: ArrayMesh = gchunks[ck].commit()
+		if gmesh.get_surface_count() == 0:
+			continue
+		var gmi := MeshInstance3D.new()
+		gmi.mesh = gmesh
+		gmi.material_override = gm
+		g.add_child(gmi)
 	for ck in chunks:
 		var st: SurfaceTool = chunks[ck]
 		var mesh := st.commit()
@@ -108,6 +123,56 @@ static func build(g: Game) -> void:
 
 
 const WATER_DEPTH := 1.2
+static var _gst: SurfaceTool   # the painted-ground mesh for the current chunk
+
+const GROUND_MODES := {"field": 0, "sand": 1, "snow": 2, "keep": 10, "ruins": 11, "forge": 12, "gallery": 13, "temple": 14, "crypt": 15, "spire": 16}
+
+
+static func outdoor_theme(t: String) -> bool:
+	return t == "field" or t == "sand" or t == "snow"
+
+
+## Material for the painted ground, with a little per-cell map of paths, lush grass
+## and water banks so the shader can blend them smoothly.
+static func ground_material(g: Game) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ground.gdshader")
+	m.set_shader_parameter("mode", GROUND_MODES.get(g.theme, 10))
+	m.set_shader_parameter("map_cells", Vector2(g.w, g.h))
+	m.set_shader_parameter("cell_size", Game.S)
+	match g.theme:
+		"field":
+			m.set_shader_parameter("grass_a", Color(0.45, 0.7, 0.32))
+			m.set_shader_parameter("grass_b", Color(0.31, 0.56, 0.26))
+			m.set_shader_parameter("dirt", Color(0.74, 0.6, 0.42))
+			m.set_shader_parameter("bumps", 0.07)
+		"sand":
+			m.set_shader_parameter("grass_a", Color(0.84, 0.7, 0.47))
+			m.set_shader_parameter("grass_b", Color(0.76, 0.6, 0.4))
+			m.set_shader_parameter("dirt", Color(0.66, 0.52, 0.36))
+			m.set_shader_parameter("bumps", 0.08)
+		"snow":
+			m.set_shader_parameter("grass_a", Color(0.72, 0.76, 0.86))
+			m.set_shader_parameter("grass_b", Color(0.58, 0.64, 0.78))
+			m.set_shader_parameter("dirt", Color(0.66, 0.7, 0.8))
+			m.set_shader_parameter("bumps", 0.08)
+	if outdoor_theme(g.theme):
+		var img := Image.create(g.w, g.h, false, Image.FORMAT_RGBA8)
+		for z in g.h:
+			for x in g.w:
+				var c := Vector2i(x, z)
+				var ch := g.raw_at(c)
+				var path := 1.0 if ch == ":" else (0.7 if ch == ";" or ch == "_" else 0.0)
+				var lush := 1.0 if ch == "\"" else (0.7 if ch == "*" else 0.0)
+				var wet := 0.0
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nb := g.raw_at(c + d)
+					if nb == "~" or nb == "%" or nb == "S":
+						wet = 1.0
+				var ground := 0.0 if Game.is_wallish(ch) else 1.0
+				img.set_pixel(x, z, Color(path, lush, wet, ground))
+		m.set_shader_parameter("cellmap", ImageTexture.create_from_image(img))
+	return m
 static var _lava_mat: ShaderMaterial
 
 
@@ -292,6 +357,9 @@ static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
 				var cv := (_hash(c * 3 + Vector2i(sx, sz)) - 0.5) * 0.12
 				_box_top(st, o + Vector3(0.06, 0, 0.06), o + Vector3(0.94 - (sz % 2) * 0.25, 0, 0.94), Color(0.52, 0.5, 0.49).lightened(cv))
 		return
+	if ch == ":" and outdoor_theme(g.theme):
+		_ground_cell(Vector3(x0, 0.0, z0), Color(0.76, 0.63, 0.43).lightened(v))
+		return
 	if ch == ":":
 		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), Color(0.76, 0.63, 0.43).lightened(v))
 		return
@@ -308,17 +376,70 @@ static func _floor(g: Game, st: SurfaceTool, c: Vector2i, ch: String) -> void:
 		var k := _hash(c * 7)
 		_box_top(st, Vector3(x0 + 0.3 + k, 0.01, z0 + 0.2), Vector3(x0 + 0.45 + k, 0.01, z0 + 1.6 - k * 0.5), Color(0.8, 0.9, 0.98))
 		return
-	if g.theme == "field" or g.theme == "snow" or g.theme == "sand":
-		var col: Color = (pal[0] if checker else pal[1]).lightened(v)
-		_box_top(st, Vector3(x0, 0.0, z0), Vector3(x0 + Game.S, 0.0, z0 + Game.S), col)
+	if outdoor_theme(g.theme):
+		_ground_cell(Vector3(x0, 0.0, z0), (pal[0] if checker else pal[1]).lightened(v))
 		return
+	# dungeon floors: a mix of big slabs, quartered tiles and offset bricks
 	var base: Color = (pal[0] if checker else pal[1]).lightened(v)
 	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
 		if Game.is_wallish(g.raw_at(c + d)):
 			base = base.darkened(0.1)
 	var i := 0.06
-	_quad(st, Vector3(x0, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0 + Game.S), Vector3(x0, -0.02, z0 + Game.S), Vector3.UP, pal[2])
-	_box_top(st, Vector3(x0 + i, 0.0, z0 + i), Vector3(x0 + Game.S - i, 0.0, z0 + Game.S - i), base)
+	_quad(_gst, Vector3(x0, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0), Vector3(x0 + Game.S, -0.02, z0 + Game.S), Vector3(x0, -0.02, z0 + Game.S), Vector3.UP, pal[2])
+	var kind := int(_hash(c * 11) * 3.0)
+	if g.theme == "gallery":
+		kind = 0
+	match kind:
+		1:
+			for sx in 2:
+				for sz in 2:
+					var o := Vector3(x0 + sx * 1.0, 0.0, z0 + sz * 1.0)
+					var tv := (_hash(c * 5 + Vector2i(sx, sz)) - 0.5) * 0.1
+					_box_top(_gst, o + Vector3(0.05, 0, 0.05), o + Vector3(0.95, 0, 0.95), base.lightened(tv))
+		2:
+			var off := 0.5 if c.y % 2 == 0 else 0.0
+			_box_top(_gst, Vector3(x0 + i, 0.0, z0 + i), Vector3(x0 + 0.5 + off - 0.03, 0.0, z0 + Game.S - i), base.lightened(0.04))
+			_box_top(_gst, Vector3(x0 + 0.5 + off + 0.03, 0.0, z0 + i), Vector3(x0 + Game.S - i, 0.0, z0 + Game.S - i), base.darkened(0.03))
+		_:
+			_box_top(_gst, Vector3(x0 + i, 0.0, z0 + i), Vector3(x0 + Game.S - i, 0.0, z0 + Game.S - i), base)
+	if g.theme == "gallery":
+		# gold inlay lines between the marble slabs
+		_box_top(_gst, Vector3(x0, 0.005, z0 + Game.S * 0.5 - 0.025), Vector3(x0 + Game.S, 0.005, z0 + Game.S * 0.5 + 0.025), Color(0.95, 0.75, 0.3))
+	if _is_rug(g, c):
+		_rug(_gst, g, c)
+
+
+## One outdoor ground cell, split 2x2 so the shader's gentle bumps have vertices to move.
+static func _ground_cell(o: Vector3, col: Color) -> void:
+	var hs := Game.S * 0.5
+	for sx in 2:
+		for sz in 2:
+			var a := o + Vector3(sx * hs, 0, sz * hs)
+			_box_top(_gst, a, a + Vector3(hs, 0, hs), col)
+
+
+## Red runners lead from each dungeon's entrance, and line the gallery's halls.
+static func _is_rug(g: Game, c: Vector2i) -> bool:
+	if outdoor_theme(g.theme) or g.theme == "forge":
+		return false
+	var sv = g.L.get("start", Vector2i(-99, -99))
+	var sx: int = sv[0]
+	var sy: int = sv[1]
+	if c.x == sx and c.y <= sy and c.y >= sy - 5:
+		return true
+	if g.theme == "gallery" and c.x == 19 and c.y < sy:
+		return true
+	return false
+
+
+static func _rug(st: SurfaceTool, g: Game, c: Vector2i) -> void:
+	var x0 := c.x * Game.S
+	var z0 := c.y * Game.S
+	var red := Color(0.62, 0.15, 0.2) if g.theme != "gallery" else Color(0.45, 0.18, 0.5)
+	_box_top(st, Vector3(x0 + 0.3, 0.025, z0), Vector3(x0 + Game.S - 0.3, 0.025, z0 + Game.S), red)
+	for sx in [0.38, Game.S - 0.46]:
+		_box_top(st, Vector3(x0 + sx, 0.03, z0), Vector3(x0 + sx + 0.08, 0.03, z0 + Game.S), Color(0.95, 0.78, 0.35))
+	_box_top(st, Vector3(x0 + 0.85, 0.03, z0 + 0.85), Vector3(x0 + 1.15, 0.03, z0 + 1.15), Color(0.95, 0.78, 0.35))
 
 
 static func _spring(st: SurfaceTool, c: Vector2i) -> void:

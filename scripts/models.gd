@@ -427,6 +427,41 @@ static func _add_mesh(st: SurfaceTool, mesh: PrimitiveMesh, xf: Transform3D, col
 		st.add_vertex(xf * verts[i])
 
 
+## Tiny ground-clutter meshes for the scatter layer (vertex coloured, merged).
+static func clutter(kind: String) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match kind:
+		"pebble":
+			_add_mesh(st, sphere(0.12, 6, 3), Transform3D(Basis().scaled(Vector3(1.2, 0.5, 0.9)), Vector3(0, 0.02, 0)), Color(0.62, 0.6, 0.58))
+			_add_mesh(st, sphere(0.07, 6, 3), Transform3D(Basis().scaled(Vector3(1.0, 0.6, 1.1)), Vector3(0.16, 0.01, 0.06)), Color(0.55, 0.53, 0.52))
+		"clover":
+			for i in 3:
+				var a := i * TAU / 3.0
+				_add_mesh(st, sphere(0.07, 6, 3), Transform3D(Basis().scaled(Vector3(1, 0.25, 1)), Vector3(cos(a) * 0.07, 0.05, sin(a) * 0.07)), Color(0.3, 0.55, 0.26))
+		"leaf":
+			_add_mesh(st, box(Vector3(0.16, 0.01, 0.1)), Transform3D(Basis(Vector3.UP, 0.4), Vector3(0, 0.02, 0)), Color(1, 1, 1))
+			_add_mesh(st, box(Vector3(0.12, 0.01, 0.08)), Transform3D(Basis(Vector3.UP, -0.9), Vector3(0.2, 0.025, 0.1)), Color(0.9, 0.9, 0.9))
+		"mushroom":
+			_add_mesh(st, cyl(0.03, 0.04, 0.14, 6), Transform3D(Basis(), Vector3(0, 0.07, 0)), Color(0.95, 0.92, 0.85))
+			_add_mesh(st, hemi(0.09, 8, 3), Transform3D(Basis(), Vector3(0, 0.13, 0)), Color(1, 1, 1))
+			_add_mesh(st, cyl(0.02, 0.03, 0.09, 6), Transform3D(Basis(), Vector3(0.1, 0.045, 0.05)), Color(0.95, 0.92, 0.85))
+			_add_mesh(st, hemi(0.06, 8, 3), Transform3D(Basis(), Vector3(0.1, 0.085, 0.05)), Color(1, 1, 1))
+		"bloom":
+			_add_mesh(st, cyl(0.008, 0.01, 0.16, 4), Transform3D(Basis(), Vector3(0, 0.08, 0)), Color(0.3, 0.55, 0.25))
+			_add_mesh(st, sphere(0.045, 6, 3), Transform3D(Basis(), Vector3(0, 0.17, 0)), Color(1, 1, 1))
+		"stone":
+			_add_mesh(st, cyl(0.28, 0.3, 0.06, 7), Transform3D(Basis(), Vector3(0, 0.0, 0)), Color(0.66, 0.64, 0.6))
+		"twig":
+			_add_mesh(st, box(Vector3(0.4, 0.03, 0.03)), Transform3D(Basis(Vector3.UP, 0.3), Vector3(0, 0.02, 0)), Color(0.5, 0.36, 0.24))
+			_add_mesh(st, box(Vector3(0.15, 0.025, 0.025)), Transform3D(Basis(Vector3.UP, -0.5), Vector3(0.08, 0.02, 0.06)), Color(0.5, 0.36, 0.24))
+		"bone":
+			_add_mesh(st, cyl(0.02, 0.02, 0.3, 5), Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(0, 0.03, 0)), Color(0.93, 0.9, 0.8))
+			for e in [-0.15, 0.15]:
+				_add_mesh(st, sphere(0.035, 5, 3), Transform3D(Basis(), Vector3(e, 0.03, 0)), Color(0.93, 0.9, 0.8))
+	return st.commit()
+
+
 static func grass_tuft() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

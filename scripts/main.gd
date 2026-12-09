@@ -663,6 +663,7 @@ func _spawn(spawns: Array) -> void:
 	_build_grass()
 	_build_lawn()
 	_build_forest_edge()
+	_build_ground_details()
 	_build_flowers()
 	_build_water_life()
 
@@ -928,6 +929,94 @@ func _build_lawn() -> void:
 	mi.material_override = gm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## Scatter layer: pebbles, clover, fallen leaves, mushrooms, tiny wildflowers and
+## stepping stones outdoors; rubble, twigs and old bones in the dungeons.
+## Each kind is one MultiMesh, so it costs a handful of draw calls in total.
+func _build_ground_details() -> void:
+	var buckets := {}
+	var near_tree := func(c: Vector2i) -> bool:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1)]:
+			var t := raw_at(c + d)
+			if t == "T" or t == "Y":
+				return true
+		return false
+	var near_wall := func(c: Vector2i) -> bool:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if is_wallish(raw_at(c + d)):
+				return true
+		return false
+	var add := func(kind: String, c: Vector2i, col: Color, sc := 1.0) -> void:
+		if not buckets.has(kind):
+			buckets[kind] = []
+		var p := cell_center(c) + Vector3(randf_range(-0.85, 0.85), 0, randf_range(-0.85, 0.85))
+		buckets[kind].append([p, col, sc])
+	var leaf_cols := [Color(0.95, 0.55, 0.2), Color(0.85, 0.35, 0.2), Color(0.95, 0.78, 0.3), Color(0.6, 0.45, 0.25)]
+	var bloom_cols := [Color(1, 1, 1), Color(1.0, 0.85, 0.3), Color(0.8, 0.65, 1.0), Color(1.0, 0.6, 0.7)]
+	for z in h:
+		for x in w:
+			var c := Vector2i(x, z)
+			var ch := raw_at(c)
+			if theme == "field":
+				if ch == ",":
+					var r := randf()
+					if r < 0.2:
+						add.call("clover", c, Color(1, 1, 1), randf_range(0.8, 1.3))
+					elif r < 0.3:
+						add.call("bloom", c, bloom_cols[randi() % bloom_cols.size()], randf_range(0.8, 1.2))
+					elif r < 0.36:
+						add.call("pebble", c, Color(1, 1, 1), randf_range(0.7, 1.3))
+					if near_tree.call(c):
+						for k in 2:
+							add.call("leaf", c, leaf_cols[randi() % leaf_cols.size()], randf_range(0.8, 1.2))
+						if randf() < 0.25:
+							add.call("mushroom", c, [Color(0.9, 0.25, 0.2), Color(0.85, 0.65, 0.4), Color(0.95, 0.9, 0.85)][randi() % 3], randf_range(0.8, 1.3))
+						if randf() < 0.3:
+							add.call("twig", c, Color(1, 1, 1))
+				elif ch == ":":
+					if randf() < 0.45:
+						add.call("pebble", c, Color(0.95, 0.9, 0.85), randf_range(0.5, 1.0))
+					if randf() < 0.08:
+						add.call("stone", c, Color(1, 1, 1), randf_range(0.8, 1.1))
+			elif theme == "sand":
+				if ch == "," and randf() < 0.12:
+					add.call("pebble", c, Color(0.85, 0.7, 0.55), randf_range(0.8, 1.6))
+				if ch == "," and randf() < 0.04:
+					add.call("bone", c, Color(1, 1, 1), randf_range(0.8, 1.3))
+				if ch == "," and randf() < 0.06:
+					add.call("twig", c, Color(0.85, 0.8, 0.7))
+			elif theme == "snow":
+				if ch == "," and randf() < 0.1:
+					add.call("pebble", c, Color(0.7, 0.72, 0.8), randf_range(0.8, 1.5))
+				if ch == "," and near_tree.call(c) and randf() < 0.4:
+					add.call("twig", c, Color(0.8, 0.75, 0.7))
+			elif is_floor(c) and ch != "!" and ch != "_":
+				if near_wall.call(c) and randf() < 0.35:
+					add.call("pebble", c, palette_floor().darkened(0.1), randf_range(0.6, 1.4))
+				if (theme == "crypt" or theme == "ruins") and randf() < 0.03:
+					add.call("bone", c, Color(1, 1, 1), randf_range(0.8, 1.2))
+	var base_mat: ShaderMaterial = Models.mat(Color(1, 1, 1)).duplicate()
+	base_mat.set_shader_parameter("use_vertex_color", true)
+	base_mat.set_shader_parameter("rim_strength", 0.0)
+	base_mat.next_pass = null
+	for kind in buckets:
+		var items: Array = buckets[kind]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = Models.clutter(kind)
+		mm.instance_count = items.size()
+		for i in items.size():
+			var it: Array = items[i]
+			var sc: float = it[2]
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * sc), it[0]))
+			mm.set_instance_color(i, it[1])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = base_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 
 ## Dense woods beyond the map's edges, so the meadows feel tucked inside a real forest.
